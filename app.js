@@ -79,6 +79,26 @@
         } catch (e) {}
     }
 
+    /* يقرا الكلمات واحدة ورا التانية بفاصل صغير */
+    function speakList(lines, rate, gapMs) {
+        try {
+            var synth = window.speechSynthesis;
+            if (!synth) return;
+            synth.cancel();
+            var v = usVoice(), i = 0;
+            function next() {
+                if (i >= lines.length) return;
+                var u = new SpeechSynthesisUtterance(String(lines[i]));
+                u.lang = 'en-US';
+                u.rate = rate || 1;
+                if (v) u.voice = v;
+                u.onend = function () { i++; setTimeout(next, gapMs || 550); };
+                synth.speak(u);
+            }
+            next();
+        } catch (e) {}
+    }
+
     /* أغنية اليوم: لينك يوتيوب بيتفتح بره التطبيق */
     function songOf(n) {
         var s = (window.SONG_LINKS || {})[n];
@@ -133,7 +153,8 @@
         review: 'en.review.v2', video: 'en.video.v1', streak: 'en.streak.v1',
         recall: 'en.oldrecall.v1', mix: 'en.mix.v1', started: 'en.started.v1',
         drill: 'en.drill.v1', recap: 'en.recap.v1', speak: 'en.speak.v1', write: 'en.write.v1',
-        mile: 'en.mile.v1', mileq: 'en.mileq.v1', chat: 'en.chat.v1'
+        mile: 'en.mile.v1', mileq: 'en.mileq.v1', chat: 'en.chat.v1',
+        alltext: 'en.alltext.v1', outbox: 'en.outbox.v1', mistakes: 'en.mistakes.v1'
     };
     function read(k, def) {
         try { var v = localStorage.getItem(k); return v == null ? def : JSON.parse(v); } catch (e) { return def; }
@@ -146,11 +167,12 @@
         mix: read(K.mix, {}), started: read(K.started, {}),
         drill: read(K.drill, null), recap: read(K.recap, {}),
         speak: read(K.speak, {}), write: read(K.write, {}),
-        mile: read(K.mile, {}), mileq: read(K.mileq, {}), chat: read(K.chat, {})
+        mile: read(K.mile, {}), mileq: read(K.mileq, {}), chat: read(K.chat, {}),
+        alltext: read(K.alltext, {}), outbox: read(K.outbox, []), mistakes: read(K.mistakes, {})
     };
     function save(name) { write(K[name], S[name]); }
 
-    var U = { dlg: {}, oldReveal: false, mixReveal: {}, revReveal: false, msg: '', drillPeek: -1 };
+    var U = { dlg: {}, oldReveal: false, mixReveal: {}, revReveal: false, msg: '', msg4: '', drillPeek: -1, justDone: 0 };
 
     /* ---------- قواعد المراجعة ---------- */
     var INTERVALS = [1, 2, 4, 7, 10];
@@ -227,6 +249,35 @@
     function rowKey(r) { return r.dir + '|' + r.i + '|' + r.part; }
 
     /* ---------- الاختبار ---------- */
+    /* كلمات غلط فيها: بترجع أول المراجعة، وبتنزل بعد مرتين صح */
+    function markWrong(w, dayN) {
+        if (!w) return;
+        var m = S.mistakes[w] || { right: 0, wrong: 0, day: dayN };
+        m.wrong = (m.wrong || 0) + 1; m.right = 0; m.day = dayN || m.day;
+        S.mistakes[w] = m; save('mistakes');
+    }
+    function markRight(w) {
+        if (!w || !S.mistakes[w]) return;
+        var m = S.mistakes[w];
+        m.right = (m.right || 0) + 1;
+        if (m.right >= 2) delete S.mistakes[w];
+        save('mistakes');
+    }
+    function mistakeWords() {
+        return Object.keys(S.mistakes || {}).map(function (w) {
+            var m = S.mistakes[w] || {};
+            return { w: w, right: m.right || 0, wrong: m.wrong || 0, day: m.day || 0 };
+        }).filter(function (m) { return m.wrong > 0; })
+            .sort(function (a, b) { return (b.wrong - a.wrong) || (a.right - b.right); });
+    }
+    function wordItem(w) {
+        for (var i = 0; i < allDays.length; i++) {
+            var items = allDays[i].items;
+            for (var j = 0; j < items.length; j++) if (items[j].w === w) return { day: allDays[i].n, it: items[j] };
+        }
+        return null;
+    }
+
     function quizFor(day) {
         var items = day.items, out = [];
         [0, 2, 4].forEach(function (idx, n) {
@@ -235,7 +286,7 @@
             var pos = n % 3;
             var options = others.slice();
             options.splice(pos, 0, it.ar);
-            out.push({ text: 'إيه معنى ' + it.w + '؟', options: options, answer: pos, why: it.w + ' = ' + it.ar });
+            out.push({ text: 'إيه معنى ' + it.w + '؟', options: options, answer: pos, why: it.w + ' = ' + it.ar, w: it.w });
         });
         var cloze = items.filter(function (it) {
             return it.ex.indexOf(it.w) >= 0 && it.w.indexOf('…') < 0 && it.w.split(' ').length < 4;
@@ -244,7 +295,7 @@
             var wrong = items.filter(function (it) { return it.w !== cloze.w; }).slice(0, 2).map(function (it) { return it.w; });
             out.push({
                 text: 'كمّل: ' + cloze.ex.split(cloze.w).join('____'),
-                options: [cloze.w].concat(wrong), answer: 0, why: 'الجملة الصح: ' + cloze.ex
+                options: [cloze.w].concat(wrong), answer: 0, why: 'الجملة الصح: ' + cloze.ex, w: cloze.w
             });
         }
         return out;
@@ -379,6 +430,7 @@
     }
 
     /* ---------- صفحات ---------- */
+    function day_goal_safe(d) { return d.goal; }
     function prevDayOf(day) { return day.n > 1 ? dayByN(day.n - 1) : null; }
 
     function lessonPage() {
@@ -396,43 +448,81 @@
         var allWords = day.items.map(function (i) { return i.w; }).join('. ');
         var out = '';
 
-        /* هو فين */
-        out += '<div class="group"><p class="panel-label day-of">اليوم ' + day.n + ' من 14</p><h2>' + esc(day.title) + '</h2>' +
-            '<p class="hint">' + esc(day.goal) + '</p>' +
-            '<p class="hint">النهاردة 3 حاجات بس: كلمات جديدة، مراجعة كلمات ' + (prev ? 'يوم ' + prev.n : 'اليوم اللي قبله') + '، وتمرين قصير.</p></div>';
+        /* هو فين: هيدر واضح */
+        var doneDays = allDays.filter(function (d) { return [1, 2, 3, 4].every(function (b) { return S.done[stepKey(d.n, b)]; }); }).length;
+        var pct = Math.round(doneDays / allDays.length * 100);
+        out += '<div class="group hero"><div class="hero-top"><div class="avatar">م</div><div class="hero-txt">' +
+            '<p class="day-of">اليوم ' + day.n + ' من 14</p>' +
+            '<h2>' + esc(day.title) + '</h2>' +
+            '<p class="hint">' + esc(day.goal) + '</p></div></div>' +
+            '<div class="pbar"><span style="width:' + pct + '%"></span></div>' +
+            '<p class="hero-note">خلصت ' + doneDays + ' يوم من 14' + (prev ? ' · النهاردة: كلمات جديدة + مراجعة يوم ' + prev.n + ' + تمرين + كتابة' : ' · النهاردة: كلمات جديدة + تمرين + كتابة') +
+            (mistakeWords().length ? ' · غلطات بتتراجع: ' + mistakeWords().length : '') + '</p></div>';
+
+        if (U.justDone === day.n - 1) {
+            out += '<div class="group"><div class="callout ok"><b>خلصت اليوم ' + (day.n - 1) + ' ✓</b>' +
+                '<p>فتحتلك اليوم ' + day.n + ' على طول. ابدأ من الكلمات.</p></div></div>';
+        }
 
         /* 1 - كلمات النهاردة */
-        out += '<div class="group"><div class="step-head"><span class="step-num">1</span><h2>كلمات النهاردة</h2></div>' +
-            '<p class="hint">دي الكلمات الجديدة بتاعت النهاردة. اسمع الكلمة وقولها ورا الصوت بصوت عالي.</p>' +
-            '<div class="bar"><button class="say" data-act="say" data-split="1" data-r="1" data-t="' + esc(allWords) + '">اسمعهم كلهم</button>' +
-            '<button class="say slow" data-act="say" data-split="1" data-r="0.55" data-t="' + esc(allWords) + '">بطيء</button></div><div class="words">';
-        day.items.forEach(function (it) {
-            out += '<div class="word"><div class="word-top"><bdi class="en">' + esc(it.w) + '</bdi>' +
-                '<button class="say" data-act="say" data-t="' + esc(it.w) + '">اسمعها</button></div>' +
-                '<div class="pr">' + esc(it.pr) + '</div><div class="ar">' + esc(it.ar) + '</div>' +
-                '<div class="ex">' + esc(it.ex) + '</div><div class="exar">' + esc(it.exAr) + '</div></div>';
+        out += '<div class="group blk b1"><div class="step-head"><span class="step-num">1</span><h2>كلمات النهاردة</h2><span class="chip">كلمات جديدة</span></div>' +
+            '<div class="bar"><button class="say" data-act="sayall" data-split="1" data-n="' + day.n + '">اسمع كل الكلمات</button></div>' +
+            '<ol class="vlist">';
+        day.items.forEach(function (it, i) {
+            out += '<li class="vrow"><span class="vn">' + (i + 1) + '</span><div class="vbody">' +
+                '<div class="vtop"><bdi class="ven">' + esc(it.w) + '</bdi>' +
+                '<span class="vbtns">' +
+                '<button class="say mini" data-act="say" data-split="1" data-r="1" data-t="' + esc(it.w) + '">عادي</button>' +
+                '<button class="say mini slow" data-act="say" data-split="1" data-r="0.55" data-t="' + esc(it.w) + '">بطيء</button>' +
+                '</span></div>' +
+                '<div class="var">' + esc(it.ar) + '</div>' +
+                '<div class="vpr">' + esc(it.pr) + '</div>' +
+                '<div class="vex" dir="ltr">' + esc(it.ex) + '</div>' +
+                '<div class="vexar">' + esc(it.exAr) + '</div>' +
+                '</div></li>';
         });
-        out += '</div><div class="bar"><button class="small' + (t.flags[0] ? ' sel' : '') + '" data-act="words-done" data-d="' + day.n + '">' +
+        out += '</ol><div class="bar"><button class="small' + (t.flags[0] ? ' sel' : '') + '" data-act="words-done" data-d="' + day.n + '">' +
             (t.flags[0] ? 'خلصت الكلمات ✓' : 'خلصت الكلمات') + '</button></div></div>';
 
-        /* 2 - مراجعة كلمات اليوم اللي قبله */
-        out += '<div class="group"><div class="step-head"><span class="step-num">2</span><h2>مراجعة كلمات ' + (prev ? 'يوم ' + prev.n : 'اليوم اللي قبله') + '</h2></div>';
-        if (!prev) {
+        /* 2 - مراجعة: غلطات الأول، وبعدين كلمات اليوم اللي قبله */
+        var revRows = [];
+        mistakeWords().forEach(function (m) {
+            var wi = wordItem(m.w);
+            if (wi) revRows.push({ day: wi.day, it: wi.it, mist: m });
+        });
+        if (prev) prev.items.forEach(function (it) {
+            var dup = false;
+            revRows.forEach(function (r) { if (r.it.w === it.w) dup = true; });
+            if (!dup) revRows.push({ day: prev.n, it: it, mist: null });
+        });
+
+        out += '<div class="group blk b2"><div class="step-head"><span class="step-num">2</span><h2>مراجعة</h2><span class="chip">مراجعة</span></div>';
+        if (!revRows.length) {
             out += '<div class="callout"><b>ده أول يوم</b><p>مفيش يوم قبله، فمفيش مراجعة النهاردة. من بكره هتلاقي هنا كلمات اليوم اللي قبله، وتحت كل كلمة الجملة اللي تقولها.</p></div></div>';
         } else {
-            out += '<p class="hint">دي كلمات اليوم اللي قبله. تحت كل كلمة جملة مكتوبة: قولها بصوت عالي، وبعدين اسمعها واتأكد إنك قلت زيها.</p><div class="words">';
-            prev.items.forEach(function (it) {
-                out += '<div class="word"><div class="word-top"><bdi class="en">' + esc(it.w) + '</bdi><span class="ar">' + esc(it.ar) + '</span></div>' +
-                    '<p class="say-it">قول: <bdi class="en" dir="ltr">' + esc(it.ex) + '</bdi></p>' +
-                    '<p class="exar">' + esc(it.exAr) + '</p>' +
-                    '<div class="bar"><button class="say" data-act="say" data-t="' + esc(it.ex) + '">اسمع الجملة</button></div></div>';
+            out += '<p class="hint">' + (mistakeWords().length ? 'الكلمات اللي غلطت فيها الأول، وبعدين كلمات اليوم اللي قبله. ' : '') +
+                'تحت كل كلمة جملة مكتوبة: قولها بصوت عالي، وبعدين اسمعها واتأكد إنك قلت زيها.</p><ol class="vlist">';
+            revRows.forEach(function (r) {
+                out += '<li class="vrow"><span class="vn">' + r.day + '</span><div class="vbody">' +
+                    '<div class="vtop"><span class="vword"><bdi class="ven">' + esc(r.it.w) + '</bdi>' +
+                    (r.mist ? '<span class="chip warn">غلطت فيها قبل كده</span>' : '') + '</span>' +
+                    '<span class="vbtns">' +
+                    '<button class="say mini" data-act="say" data-split="1" data-r="1" data-t="' + esc(r.it.ex) + '">عادي</button>' +
+                    '<button class="say mini slow" data-act="say" data-split="1" data-r="0.55" data-t="' + esc(r.it.ex) + '">بطيء</button>' +
+                    '</span></div>' +
+                    '<div class="var">' + esc(r.it.ar) + '</div>' +
+                    '<div class="vex" dir="ltr">' + esc(r.it.ex) + '</div>' +
+                    '<div class="vexar">' + esc(r.it.exAr) + '</div>' +
+                    (r.mist ? '<div class="bar"><button class="mini" data-act="mist-ok" data-w="' + esc(r.it.w) + '" data-d="' + r.day + '">عرفتها</button>' +
+                        '<button class="mini" data-act="mist-no" data-w="' + esc(r.it.w) + '" data-d="' + r.day + '">مش فاكرها</button></div>' : '') +
+                    '</div></li>';
             });
-            out += '</div><div class="bar"><button class="small' + (t.flags[1] ? ' sel' : '') + '" data-act="rev-done" data-d="' + day.n + '">' +
+            out += '</ol><div class="bar"><button class="small' + (t.flags[1] ? ' sel' : '') + '" data-act="rev-done" data-d="' + day.n + '">' +
                 (t.flags[1] ? 'خلصت المراجعة ✓' : 'خلصت المراجعة') + '</button></div></div>';
         }
 
         /* 3 - تمرين النهاردة */
-        out += '<div class="group"><div class="step-head"><span class="step-num">3</span><h2>تمرين النهاردة</h2></div>' +
+        out += '<div class="group blk b3"><div class="step-head"><span class="step-num">3</span><h2>تمرين النهاردة</h2><span class="chip">تمرين</span></div>' +
             '<p class="hint">' + t.qs.length + ' أسئلة صغيرة على كلمات النهاردة. اضغط على الاختيار وهتعرف صح ولا غلط.</p>';
         t.qs.forEach(function (q, i) {
             var k = day.n + '-' + i;
@@ -451,17 +541,20 @@
         });
         out += '<p class="score">صح ' + t.qRight + ' من ' + t.qs.length + '.</p>' +
             '<p class="panel-label">واكتب جملة واحدة</p><p class="hint">' + mix(day.write) + '</p>' +
-            '<textarea data-w="notes" data-d="' + day.n + '" placeholder="Write here...">' + esc(S.notes[day.n] || '') + '</textarea>' +
-            '<div class="bar"><button class="primary' + (done ? ' sel' : '') + '" data-act="day-done" data-d="' + day.n + '">' +
-            (done ? 'خلصت النهاردة ✓' : 'خلصت النهاردة') + '</button></div>';
-        if (done) {
-            out += '<div class="callout"><b>خلصت اليوم ' + day.n + ' ✓</b><p>' +
-                (day.n < allDays.length
-                    ? 'الجزء اللي بعده جاهز. اليوم ' + (day.n + 1) + ' هيديك كلمات جديدة، وهيراجع كلمات النهاردة.'
-                    : 'ده آخر يوم في الـ 14. افتح الخطة وراجع الأيام اللي فاتت.') + '</p>' +
-                (day.n < allDays.length ? '<div class="bar"><button class="primary" data-act="day" data-d="' + (day.n + 1) + '">افتح اليوم ' + (day.n + 1) + '</button></div>' : '') + '</div>';
-        }
-        out += '</div>';
+            '<textarea data-w="notes" data-d="' + day.n + '" placeholder="Write here...">' + esc(S.notes[day.n] || '') + '</textarea></div>';
+
+        /* 4 - اكتب كل حاجة */
+        var allTxt = S.alltext[day.n] || '';
+        var pend = (S.outbox || []).filter(function (o) { return o.status === 'pending'; });
+        out += '<div class="group blk b4"><div class="step-head"><span class="step-num">4</span><h2>اكتب كل حاجة</h2><span class="chip">كتابة</span></div>' +
+            '<p class="hint">اكتب كل اللي اتعلمته في اليوم ده، جملة ورا جملة، زي ما بتحكي لحد. مش لازم تكون صح 100%، انا اللي هصححهالك.</p>' +
+            '<textarea class="big" data-w="alltext" data-d="' + day.n + '" placeholder="مرحبا اسمي مصطفى انا من مصر عندي اخ واحد ...">' + esc(allTxt) + '</textarea>' +
+            '<div class="bar"><button class="primary" data-act="sendall" data-d="' + day.n + '">ابعت اللي كتبته</button>' +
+            '<button class="' + (done ? 'sel' : '') + '" data-act="day-done" data-d="' + day.n + '">' + (done ? 'خلصت النهاردة ✓' : 'خلصت النهاردة') + '</button></div>' +
+            '<p class="hint">' + (day.n < allDays.length ? 'لما تدوس "خلصت النهاردة" هيفتحلك اليوم ' + (day.n + 1) + ' على طول.' : 'ده آخر يوم في الـ 14.') + '</p>' +
+            (pend.length ? '<div class="callout"><b>عندك كلام محفوظ لسه ما اتبعتش</b><p>محفوظ على الموبايل، مش هيضيع. دوس الزرار وهيتحط في الواتساب.</p>' +
+                '<div class="bar"><button class="primary" data-act="resend">ابعت المحفوظ</button></div></div>' : '') +
+            '<p class="sent">' + esc(U.msg4) + '</p></div>';
 
         /* مراجعة البلوك */
         var endMile = null;
@@ -961,8 +1054,11 @@
         var mileByEnd = {};
         milestones().forEach(function (m) { mileByEnd[m.end] = m; });
         allDays.forEach(function (d) {
-            out += '<div class="row"><span class="num">' + d.n + '</span><span class="name">' + esc(d.title) + '</span>' +
-                '<span class="detail">' + esc(d.goal) + '</span></div>';
+            var dDone = [1, 2, 3, 4].every(function (b) { return S.done[stepKey(d.n, b)]; });
+            var now = d.n === S.current;
+            out += '<div class="row row-day' + (dDone ? ' done' : '') + (now ? ' now' : '') + '" data-act="day" data-d="' + d.n + '">' +
+                '<span class="num">' + (dDone ? '✓' : d.n) + '</span><span class="name">' + esc(d.title) + (now ? ' <span class="chip">دلوقتي</span>' : '') + '</span>' +
+                '<span class="detail">' + esc(day_goal_safe(d)) + '</span></div>';
             var mm2 = mileByEnd[d.n];
             if (mm2) {
                 var mo = mileOpen(mm2), md = !!S.mile[mm2.k];
@@ -1064,6 +1160,11 @@
             speakSeq(lines, Number(el.getAttribute('data-r') || 1));
             return;
         }
+        if (act === 'sayall') {
+            var ad = dayByN(Number(el.getAttribute('data-n'))) || day;
+            speakList(ad.items.map(function (x) { return x.w; }), 1, 550);
+            return;
+        }
         if (act === 'say-stop') {
             try { window.speechSynthesis.cancel(); } catch (e) {}
             return;
@@ -1073,7 +1174,29 @@
         if (act === 'day-done') {
             var dn = Number(el.getAttribute('data-d'));
             [1, 2, 3, 4].forEach(function (b) { S.done[stepKey(dn, b)] = true; });
-            save('done'); rerender(); return;
+            save('done');
+            U.justDone = dn;
+            if (dn < allDays.length) {
+                S.current = dn + 1; save('current');
+                S.started[dn + 1] = true; save('started');
+            }
+            rerender(); return;
+        }
+        if (act === 'sendall') {
+            var d4 = Number(el.getAttribute('data-d'));
+            var txt4 = (S.alltext[d4] || '').trim();
+            if (!txt4) { U.msg4 = 'اكتب حاجة الأول.'; rerender(); return; }
+            S.outbox = (S.outbox || []).filter(function (o) { return !(o.day === d4 && o.text === txt4); });
+            S.outbox.push({ day: d4, text: txt4, ts: Date.now(), status: 'pending' });
+            save('outbox');
+            sendAllText(d4, txt4);
+            return;
+        }
+        if (act === 'resend') {
+            var pd = (S.outbox || []).filter(function (o) { return o.status === 'pending'; })[0];
+            if (!pd) { U.msg4 = 'مفيش حاجة مستنية.'; rerender(); return; }
+            sendAllText(pd.day, pd.text);
+            return;
         }
         if (act === 'chat-reveal') {
             var cn = Number(el.getAttribute('data-n'));
@@ -1114,8 +1237,19 @@
             U.dlg[i] = !U.dlg[i]; rerender(); return;
         }
         if (act === 'qopt') {
-            S.quiz[el.getAttribute('data-k')] = Number(el.getAttribute('data-o'));
-            save('quiz'); rerender(); return;
+            var qk = el.getAttribute('data-k');
+            var qo = Number(el.getAttribute('data-o'));
+            S.quiz[qk] = qo;
+            save('quiz');
+            var qi = Number(String(qk).split('-')[1]);
+            var qq = quizFor(day)[qi];
+            if (qq && qq.w) { if (qo === qq.answer) markRight(qq.w); else markWrong(qq.w, day.n); }
+            rerender(); return;
+        }
+        if (act === 'mist-ok' || act === 'mist-no') {
+            var mw = el.getAttribute('data-w');
+            if (act === 'mist-ok') markRight(mw); else markWrong(mw, Number(el.getAttribute('data-d')) || day.n);
+            rerender(); return;
         }
         if (act === 'vid') {
             S.video[el.getAttribute('data-d')] = el.getAttribute('data-v');
@@ -1259,6 +1393,28 @@
         }
     });
 
+    /* ابعت اللي كتبه: بيتحفظ الأول على الموبايل، وبعدين بيتبعت */
+    function allTextMsg(n, txt) { return 'اليوم ' + n + ' — كل اللي كتبته:\n' + txt; }
+    function sendAllText(n, txt) {
+        var payload = allTextMsg(n, txt);
+        function markSent() {
+            (S.outbox || []).forEach(function (o) { if (o.day === n && o.text === txt) o.status = 'sent'; });
+            save('outbox');
+            U.msg4 = 'اتبعت، هتلاقي التصحيح على واتساب.';
+            rerender();
+        }
+        function keepIt() {
+            U.msg4 = 'الكلام محفوظ على الموبايل. دوس "ابعت المحفوظ" أول ما النت يرجع.';
+            rerender();
+        }
+        if (navigator.onLine === false) { keepIt(); return; }
+        if (navigator.share) {
+            navigator.share({ title: 'اليوم ' + n, text: payload }).then(markSent, keepIt);
+        } else {
+            copyText(payload).then(markSent, keepIt);
+        }
+    }
+
     function copyText(text) {
         if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
         return new Promise(function (res, rej) {
@@ -1285,6 +1441,7 @@
         var w = el.getAttribute('data-w');
         if (!w) return;
         if (w === 'notes') { S.notes[el.getAttribute('data-d')] = el.value; save('notes'); }
+        else if (w === 'alltext') { S.alltext[el.getAttribute('data-d')] = el.value; save('alltext'); }
         else if (w === 'recall') {
             var k = el.getAttribute('data-k');
             S.recall[k] = { written: el.value, mark: (S.recall[k] || {}).mark || '' };
@@ -1298,7 +1455,8 @@
         }
     });
 
-    window.addEventListener('hashchange', function () { U.msg = ''; render(); });
+    window.addEventListener('hashchange', function () { try { window.speechSynthesis.cancel(); } catch (e) {} U.msg = ''; U.msg4 = ''; render(); });
+    window.addEventListener('online', function () { rerender(); });
 
     /* تثبيت */
     var deferredPrompt = null;
