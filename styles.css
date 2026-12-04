@@ -228,3 +228,7 @@ input.ans::placeholder { color: var(--ink4); font-size: 13px; }
 button.mini { min-height: 30px; padding: 4px 10px; font-size: 12px; }
 .vword { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .chip.warn { background: #ffc857; }
+
+/* زرار خلصت اليوم: واحد واضح في آخر الصفحة */
+.agent .bar{justify-self:stretch;width:100%}
+.agent .bar .dayfinish{width:100%;padding:16px 18px;font-size:18px;border-radius:16px;font-weight:700}
