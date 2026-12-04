@@ -161,3 +161,12 @@ input.ans:focus { outline: 2px solid var(--teal); outline-offset: 1px; }
 input.ans::placeholder { color: var(--ink4); font-size: 13px; }
 .q-answer { font-size: 16px; font-weight: 700; color: #fff; margin: 6px 0; }
 .q-answer.ltr { direction: ltr; unicode-bidi: isolate; }
+
+/* دردشة */
+.chat .ex { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.chat .bubble { max-width: 88%; border-radius: 16px; padding: 10px 14px; background: rgba(12, 18, 48, 0.85); border: 1px solid rgba(34, 230, 255, 0.22); }
+.chat .bubble.app { align-self: flex-start; border-color: rgba(34, 230, 255, 0.45); }
+.chat .bubble.me { align-self: flex-end; background: rgba(34, 230, 255, 0.10); border-color: rgba(34, 230, 255, 0.35); }
+.chat .bubble p { margin: 0 0 6px; direction: ltr; text-align: left; font-size: 16px; font-weight: 600; }
+.chat .bubble.ghost p { direction: rtl; text-align: right; font-weight: 400; font-size: 13px; color: var(--ink2); }
+.chat .bubble .bar { gap: 6px; }
