@@ -110,7 +110,8 @@
         done: 'en.done.v1', current: 'en.current.v1', notes: 'en.notes.v1', quiz: 'en.quiz.v1',
         review: 'en.review.v2', video: 'en.video.v1', streak: 'en.streak.v1',
         recall: 'en.oldrecall.v1', mix: 'en.mix.v1', started: 'en.started.v1',
-        drill: 'en.drill.v1', recap: 'en.recap.v1', speak: 'en.speak.v1', write: 'en.write.v1'
+        drill: 'en.drill.v1', recap: 'en.recap.v1', speak: 'en.speak.v1', write: 'en.write.v1',
+        mile: 'en.mile.v1', mileq: 'en.mileq.v1'
     };
     function read(k, def) {
         try { var v = localStorage.getItem(k); return v == null ? def : JSON.parse(v); } catch (e) { return def; }
@@ -122,7 +123,8 @@
         streak: read(K.streak, { count: 0, last: '' }), recall: read(K.recall, {}),
         mix: read(K.mix, {}), started: read(K.started, {}),
         drill: read(K.drill, null), recap: read(K.recap, {}),
-        speak: read(K.speak, {}), write: read(K.write, {})
+        speak: read(K.speak, {}), write: read(K.write, {}),
+        mile: read(K.mile, {}), mileq: read(K.mileq, {})
     };
     function save(name) { write(K[name], S[name]); }
 
@@ -420,6 +422,16 @@
         });
         out += '</div></div>';
 
+        var endMile = null;
+        milestones().forEach(function (m) { if (m.end === day.n) endMile = m; });
+        if (endMile) {
+            var mDone = !!S.mile[endMile.k], mOpen = mileOpen(endMile);
+            out += '<div class="group"><div class="callout"><b>مراجعة الأيام ' + endMile.start + ' - ' + endMile.end + (mDone ? ' — خلصتها ✓' : (mOpen ? ' — جاهزة' : '')) + '</b>' +
+                '<p>' + (mOpen ? 'ده يوم آخر البلوك. خلّص الخطوات الأربعة، وبعدين اعمل المراجعة: نفس كلمات وجمل الأيام ' + endMile.start + ' لـ ' + endMile.end + '، مفيش أي حاجة جديدة.' :
+                    'ده يوم آخر البلوك. خلّص خطوات النهاردة وهتفتح مراجعة الأيام ' + endMile.start + ' - ' + endMile.end + '.') + '</p>' +
+                '<div class="bar"><a class="link" href="#/milestone/' + endMile.k + '"><button class="primary">افتح المراجعة</button></a></div></div></div>';
+        }
+
         /* الكلمات */
         out += '<div class="group"><h2>كلمات النهاردة</h2>' +
             '<button class="small" data-act="say" data-t="' + esc(day.items.map(function (i) { return i.w; }).join('. ')) + '">اسمعهم كلهم</button>' +
@@ -624,7 +636,137 @@
             out += '<div class="row"><span class="num">' + d.n + '</span><span class="name">' + esc(d.title) + '</span>' +
                 '<span class="detail">' + c + ' من 4</span></div>';
         });
-        return out + '</div></div>';
+        out += '</div></div>';
+        var ms = milestones();
+        out += '<div class="group"><h2>مراجعات كل 5 أيام</h2><p class="hint">بعد كل 5 أيام مراجعة على الأيام اللي فاتت. نفس الكلمات والجمل، مفيش حاجة جديدة.</p><div class="rows">';
+        ms.forEach(function (m) {
+            var mo = mileOpen(m), md = !!S.mile[m.k], sc = mileScore(m);
+            out += '<div class="row"><span class="num">' + m.k + '</span><span class="name"><a class="link" href="#/milestone/' + m.k + '">الأيام ' + m.start + ' - ' + m.end + '</a></span>' +
+                '<span class="detail">' + (md ? 'خلصتها ✓' : (mo ? 'جاهزة' : 'مقفولة')) + ' · ' + sc.right + ' من ' + sc.total + '</span></div>';
+        });
+        if (!ms.length) out += '<div class="row"><span class="name">لسه</span><span class="detail">أول مراجعة بعد اليوم 5</span></div>';
+        out += '</div></div>';
+        return out;
+    }
+
+    /* ---------- مراجعة كل 5 أيام ---------- */
+    var MILE = 5;
+    function milestones() {
+        var list = [];
+        for (var end = MILE; end <= allDays.length; end += MILE) {
+            list.push({ k: end / MILE, start: Math.max(1, end - MILE), end: end });
+        }
+        return list;
+    }
+    function mileDays(m) {
+        var out = [];
+        for (var n = m.start; n <= m.end; n++) { var d = dayByN(n); if (d) out.push(d); }
+        return out;
+    }
+    function mileOpen(m) {
+        return [1, 2, 3, 4].every(function (b) { return S.done[stepKey(m.end, b)]; });
+    }
+    function mileWords(m) {
+        var seen = {}, out = [];
+        mileDays(m).forEach(function (d) {
+            d.items.forEach(function (it) { if (!seen[it.w]) { seen[it.w] = 1; out.push({ day: d.n, it: it }); } });
+        });
+        return out;
+    }
+    function milePairs(m) {
+        var ds = mileDays(m), picks = [], seen = {};
+        [0, Math.floor((ds.length - 1) / 2), ds.length - 1].forEach(function (i) {
+            var d = ds[i];
+            if (!d || !d.dialog || !d.dialog.length) return;
+            var p = d.dialog[0];
+            if (seen[p.q]) return;
+            seen[p.q] = 1;
+            picks.push({ day: d.n, q: p.q, qAr: p.qAr, a: p.a, aAr: p.aAr });
+        });
+        return picks;
+    }
+    function mileQuiz(m) {
+        var words = mileWords(m), qs = [];
+        var step = Math.max(1, Math.floor(words.length / 4));
+        for (var i = 0; i < 4 && i * step < words.length; i++) {
+            var t = words[i * step].it, opts = [t.ar];
+            for (var j = 1; j < words.length && opts.length < 3; j++) {
+                var c = words[(i * step + j) % words.length].it;
+                if (c.ar !== t.ar && opts.indexOf(c.ar) === -1) opts.push(c.ar);
+            }
+            qs.push({ text: 'إيه معنى الكلمة دي؟', en: t.w, options: opts, answer: opts.indexOf(t.ar) });
+        }
+        var pairs = milePairs(m);
+        pairs.slice(0, 2).forEach(function (p) {
+            var others = pairs.filter(function (x) { return x.q !== p.q; }).map(function (x) { return x.a; });
+            var opts = [p.a].concat(others);
+            qs.push({ text: 'الرد المناسب على الجملة دي؟', en: p.q, options: opts, answer: 0 });
+        });
+        return qs;
+    }
+    function mileKey(m, i) { return 'm' + m.k + '-' + i; }
+    function mileScore(m) {
+        var qs = mileQuiz(m), right = 0;
+        qs.forEach(function (q, i) { if (S.mileq[mileKey(m, i)] === q.answer) right++; });
+        return { right: right, total: qs.length };
+    }
+
+    function milestonePage(k) {
+        var m = null;
+        milestones().forEach(function (x) { if (x.k === k) m = x; });
+        if (!m) {
+            return '<div class="group"><h2>مراجعة</h2><div class="callout"><b>لسه بدري</b><p>مراجعة الأيام دي هتفتح لما توصل لليوم ' + (k * MILE) + '.</p></div></div>';
+        }
+        var open = mileOpen(m), done = !!S.mile[m.k], words = mileWords(m), pairs = milePairs(m), qs = mileQuiz(m), sc = mileScore(m);
+        var out = '<div class="group"><h2>مراجعة الأيام ' + m.start + ' - ' + m.end + '</h2>' +
+            '<p class="hint">مراجعة كل 5 أيام: نفس الكلمات والجمل والحوار اللي خدتهم في الأيام ' + m.start + ' لـ ' + m.end + '. مفيش أي حاجة جديدة هنا.</p>' +
+            '<div class="facts"><div class="fact"><span>كلمات المراجعة</span><span>' + words.length + '</span></div>' +
+            '<div class="fact"><span>جمل الحوار</span><span>' + (pairs.length * 2) + '</span></div>' +
+            '<div class="fact"><span>إجابات صح</span><span>' + sc.right + ' من ' + sc.total + '</span></div>' +
+            '<div class="fact"><span>الحالة</span><span>' + (done ? 'خلصتها' : (open ? 'جاهزة' : 'مقفولة')) + '</span></div></div>' +
+            '<div class="bar"><a class="link" href="#/plan"><button class="small">الخطة</button></a><a class="link" href="#/progress"><button class="small">تقدمي</button></a></div>';
+        if (!open) {
+            out += '<div class="callout"><b>هتفتح لما تخلص اليوم ' + m.end + '</b><p>خلّص الخطوات الأربعة في اليوم ' + m.end + '، والمراجعة دي هتفتح لوحدها.</p></div></div>';
+            return out;
+        }
+        out += '<div class="group"><h2>حوار المراجعة</h2><p class="hint">' + (pairs.length * 2) + ' جمل من الأيام ' + m.start + ' - ' + m.end + '. اسمعهم عادي وبطيء، وبعدين قولهم بصوتك.</p>' +
+            '<div class="bar"><button class="say" data-act="mlgall" data-r="1" data-k="' + m.k + '">الحوار عادي</button>' +
+            '<button class="say slow" data-act="mlgall" data-r="0.55" data-k="' + m.k + '">الحوار بطيء</button>' +
+            '<button class="small" data-act="say-stop">إيقاف</button></div>';
+        pairs.forEach(function (p) {
+            out += '<div class="line"><p class="q">' + esc(p.q) + '</p><p class="qar">' + esc(p.qAr) + '</p>' +
+                '<div class="line-foot"><button class="say" data-act="say" data-t="' + esc(p.q) + '">اسمع</button></div>' +
+                '<div class="answer"><p>' + esc(p.a) + '</p><p class="qar">' + esc(p.aAr) + '</p>' +
+                '<div class="bar"><button class="say" data-act="say" data-t="' + esc(p.a) + '">اسمع الرد</button></div></div></div>';
+        });
+        out += '</div>';
+        out += '<div class="group"><h2>اختبار المراجعة</h2><p class="hint">6 أسئلة من نفس الأيام. اضغط على الاختيار وهتعرف صح ولا غلط.</p>';
+        qs.forEach(function (q, i) {
+            var kk = mileKey(m, i), picked = S.mileq[kk];
+            out += '<div class="quiz"><p class="quiz-q">' + esc(q.text) + '</p>' +
+                (q.en ? '<p class="q-prompt ltr">' + esc(q.en) + '</p>' : '') + '<div class="opts">';
+            q.options.forEach(function (opt, oi) {
+                var cls = 'opt';
+                if (picked === oi) cls += (oi === q.answer ? ' ok' : ' no');
+                out += '<button class="' + cls + '" data-act="mopt" data-k="' + kk + '" data-o="' + oi + '">' + mix(opt) + '</button>';
+            });
+            out += '</div></div>';
+        });
+        out += '</div>';
+        out += '<div class="group"><h2>كلمات المراجعة</h2><p class="hint">كل كلمة خدتها في الأيام دي (' + words.length + '). اسمعها عادي وبطيء.</p><div class="words">';
+        words.forEach(function (w) {
+            out += '<div class="word"><div class="word-top"><bdi class="en">' + esc(w.it.w) + '</bdi>' +
+                '<button class="say" data-act="say" data-t="' + esc(w.it.w) + '">اسمعها</button></div>' +
+                '<div class="pr">' + esc(w.it.pr) + '</div><div class="ar">' + esc(w.it.ar) + '</div>' +
+                '<div class="ex">' + esc(w.it.ex) + '</div><div class="exar">' + esc(w.it.exAr) + '</div>' +
+                '<p class="panel-label">من يوم ' + w.day + '</p></div>';
+        });
+        out += '</div></div>';
+        out += '<div class="group"><h2>فيديو المراجعة</h2><div class="callout"><b>لسه مش جاهز</b><p>فيديو قصير لاتنين بيتكلموا بكلمات الأيام ' + m.start + ' - ' + m.end + ' بس. هيتحط هنا أول ما يطلع.</p>' +
+            '<div class="bar"><button class="small" disabled>افتح الفيديو</button></div></div></div>';
+        out += '<div class="group"><div class="bar"><button class="primary' + (done ? ' sel' : '') + '" data-act="mile-done" data-k="' + m.k + '">' + (done ? 'خلصت المراجعة ✓' : 'خلصت المراجعة') + '</button></div>' +
+            '<p class="hint">لو غلطت في سؤال، الكلمة بترجعلك في مراجعة النهاردة وفي تمرين النهاردة.</p></div>';
+        return out;
     }
 
     function drillBlock() {
@@ -749,9 +891,17 @@
 
     function planPage() {
         var out = '<div class="group"><h2>خطتك</h2><p class="hint">14 يوم، كل يوم 4 خطوات. خلّص يوم وافتح اللي بعده.</p><div class="rows">';
+        var mileByEnd = {};
+        milestones().forEach(function (m) { mileByEnd[m.end] = m; });
         allDays.forEach(function (d) {
             out += '<div class="row"><span class="num">' + d.n + '</span><span class="name">' + esc(d.title) + '</span>' +
                 '<span class="detail">' + esc(d.goal) + '</span></div>';
+            var mm2 = mileByEnd[d.n];
+            if (mm2) {
+                var mo = mileOpen(mm2), md = !!S.mile[mm2.k];
+                out += '<div class="row"><span class="num">★</span><span class="name"><a class="link" href="#/milestone/' + mm2.k + '">مراجعة الأيام ' + mm2.start + ' - ' + mm2.end + '</a></span>' +
+                    '<span class="detail">' + (md ? 'خلصتها ✓' : (mo ? 'جاهزة' : 'بتفتح بعد اليوم ' + mm2.end)) + '</span></div>';
+            }
         });
         out += '</div><div class="callout"><b>الأيام الجديدة</b><p>بعد اليوم 14 بتضاف أيام على نفس التطبيق، وتقدمك بيفضل زي ما هو.</p></div></div>';
         out += '<div class="group"><h2>الوقت</h2><p class="hint">ساعة تقريبًا في اليوم. لو يومك زحمة اعمل نص كل خطوة.</p><div class="rows">';
@@ -790,6 +940,7 @@
         else if (hash === '/speak') body = practicePage('speak');
         else if (hash === '/write') body = practicePage('write');
         else if (hash === '/plan') body = planPage();
+        else if (hash.indexOf('/milestone') === 0) body = milestonePage(Number(hash.split('/')[2]) || 0);
         else { body = lessonPage(); tab = '/'; }
         var nav = TABS.map(function (t) {
             return '<a href="' + t.href + '" class="' + (t.href === '#' + tab ? 'on' : '') + '">' + t.label + '</a>';
@@ -846,6 +997,24 @@
         }
         if (act === 'say-stop') {
             try { window.speechSynthesis.cancel(); } catch (e) {}
+            return;
+        }
+        if (act === 'mile-done') {
+            var mk2 = Number(el.getAttribute('data-k'));
+            S.mile[mk2] = !S.mile[mk2]; save('mile'); rerender(); return;
+        }
+        if (act === 'mopt') {
+            S.mileq[el.getAttribute('data-k')] = Number(el.getAttribute('data-o'));
+            save('mileq'); rerender(); return;
+        }
+        if (act === 'mlgall') {
+            var mk3 = Number(el.getAttribute('data-k')), mm = null;
+            milestones().forEach(function (x) { if (x.k === mk3) mm = x; });
+            if (mm) {
+                var mlines = [];
+                milePairs(mm).forEach(function (p) { mlines.push(p.q); mlines.push(p.a); });
+                speakSeq(mlines, Number(el.getAttribute('data-r') || 1));
+            }
             return;
         }
         if (act === 'dlg') {
