@@ -379,120 +379,61 @@
     }
 
     /* ---------- صفحات ---------- */
+    function prevDayOf(day) { return day.n > 1 ? dayByN(day.n - 1) : null; }
+
     function lessonPage() {
         var day = dayByN(S.current) || allDays[0];
         var t = todayState(day);
-        var out = '';
         if (!S.started[day.n]) {
-            return drillBlock() + '<div class="group"><h2>درس النهاردة</h2>' +
-                '<p>' + esc(day.title) + '</p>' +
-                '<p class="hint">' + esc(day.goal) + '</p>' +
+            return '<div class="group"><p class="panel-label">اليوم ' + day.n + ' من 14</p>' +
+                '<h2>' + esc(day.title) + '</h2><p class="hint">' + esc(day.goal) + '</p>' +
+                '<p class="hint">كل يوم جزء واحد بس: كلمات جديدة، مراجعة كلمات اليوم اللي قبله، وتمرين قصير.</p>' +
                 '<button class="primary" data-act="start" data-d="' + day.n + '">ابدأ</button></div>';
         }
-        out += '<div class="group"><p class="panel-label">يوم ' + day.n + '</p><h2>' + esc(day.title) + '</h2><p class="hint">' + esc(day.goal) + '</p></div>';
 
-        /* كارت تذكير بعد ما يخلص اليوم */
-        var allDone = t.flags.every(function (x) { return x; });
-        if (allDone && !S.recap[day.n]) {
-            out += '<div class="group"><div class="panel recap"><p class="panel-label">خلصت يوم ' + day.n + ' كله</p>' +
-                '<p class="panel-title">كلمات النهاردة (' + day.items.length + ')</p>' +
-                '<p class="hint">بص عليهم تاني قبل ما تقفل. دوس "اسمعها" وكررها.</p><div class="words">';
-            day.items.forEach(function (it) {
-                out += '<div class="word"><div class="word-top"><bdi class="en">' + esc(it.w) + '</bdi>' +
-                    '<button class="say" data-act="say" data-t="' + esc(it.w) + '">اسمعها</button></div>' +
-                    '<div class="ar">' + esc(it.ar) + '</div></div>';
-            });
-            out += '</div><button class="small" data-act="recap-done" data-d="' + day.n + '">حفظتها</button></div></div>';
-        }
+        var prev = prevDayOf(day);
+        var done = t.flags.every(function (x) { return x; });
+        var allWords = day.items.map(function (i) { return i.w; }).join('. ');
+        var out = '';
 
-        /* زرار الإرسال */
-        var L = steps[day.n];
-        out += '<div class="agent">' +
-            '<p class="agent-title">خلصت النهاردة؟</p>' +
-            '<p class="hint">خطوات ' + t.nDone + ' من 4 · اختبار ' + t.qRight + ' من ' + t.qs.length +
-            ' · مراجعة: ' + t.known.length + ' عرفتها و' + t.forgot.length + ' مش فاكرها' +
-            ' · قديم: ' + (t.oldNum ? 'يوم ' + t.oldNum + ' ' + markLabel(t.oldRec && t.oldRec.mark) : 'لسه') + '</p>' +
-            '<div class="bar"><button class="primary" data-act="send">ابعت تقدمي للمدرس</button>' +
-            '<button class="small" data-act="copy">انسخ التقرير</button></div>' +
-            '<p class="sent">' + esc(U.msg) + '</p>' +
-            '<p class="hint">التطبيق مش بيتكلم مع المدرس لوحده. الزرار بيفتح الواتساب أو ينسخ التقرير، وانت تبعتعه. وابعت فويس بجمل النهاردة عشان أصحح نطقك.</p>' +
-            '</div>';
+        /* هو فين */
+        out += '<div class="group"><p class="panel-label day-of">اليوم ' + day.n + ' من 14</p><h2>' + esc(day.title) + '</h2>' +
+            '<p class="hint">' + esc(day.goal) + '</p>' +
+            '<p class="hint">النهاردة 3 حاجات بس: كلمات جديدة، مراجعة كلمات ' + (prev ? 'يوم ' + prev.n : 'اليوم اللي قبله') + '، وتمرين قصير.</p></div>';
 
-        /* الخطوات */
-        var labels = ['اسمع', 'اتكلم', 'اكتب', 'اتفرج'];
-        var mins = [10, 15, 15, 3];
-        var extra = [L.listen.text, day.speak, day.write, L.watch.text];
-        var urls = [L.listen.url, '', '', L.watch.url];
-        out += '<div class="group"><h2>4 خطوات</h2><div class="blocks">';
-        var stepPage = { 1: '', 2: '#/speak', 3: '#/write', 4: '' };
-        labels.forEach(function (label, i) {
-            var k = stepKey(day.n, i + 1);
-            var on = !!S.done[k];
-            var to = stepPage[i + 1];
-            out += '<div class="block' + (to ? ' block-tap' : '') + '"' + (to ? ' data-act="open" data-to="' + to + '"' : '') + '>' +
-                '<div class="block-head"><span class="block-name">' + label + ' · ' + mins[i] + ' دقيقة</span>' +
-                '<button class="small' + (on ? ' sel' : '') + '" data-act="step" data-k="' + k + '">' + (on ? 'خلص ✓' : 'خلصته') + '</button></div>' +
-                '<p class="block-what">' + mix(extra[i]) + '</p>' +
-                (urls[i] ? '<a class="link" href="' + esc(urls[i]) + '" target="_blank" rel="noopener"><button class="small">افتح الفيديو</button></a>' : '') +
-                (i === 0 ? '<div class="bar"><button class="say" data-act="say" data-split="1" data-r="1" data-t="' + esc(day.items.map(function (x) { return x.w; }).join('. ')) + '">الكلمات عادي</button>' +
-                    '<button class="say slow" data-act="say" data-split="1" data-r="0.55" data-t="' + esc(day.items.map(function (x) { return x.w; }).join('. ')) + '">الكلمات بطيء</button></div>' : '') +
-                (i === 3 ? '<div class="bar"><button class="say" data-act="dlgall" data-r="1" data-n="' + day.n + '">الحوار عادي</button>' +
-                    '<button class="say slow" data-act="dlgall" data-r="0.55" data-n="' + day.n + '">الحوار بطيء</button>' +
-                    '<button class="small" data-act="say-stop">إيقاف</button></div>' : '') +
-                (to ? '<a class="link" href="' + to + '"><button class="small">افتح الخطوة</button></a>' : '') +
-                '</div>';
-        });
-        out += '</div></div>';
-
-        var endMile = null;
-        milestones().forEach(function (m) { if (m.end === day.n) endMile = m; });
-        if (endMile) {
-            var mDone = !!S.mile[endMile.k], mOpen = mileOpen(endMile);
-            out += '<div class="group"><div class="callout"><b>مراجعة الأيام ' + endMile.start + ' - ' + endMile.end + (mDone ? ' — خلصتها ✓' : (mOpen ? ' — جاهزة' : '')) + '</b>' +
-                '<p>' + (mOpen ? 'ده يوم آخر البلوك. خلّص الخطوات الأربعة، وبعدين اعمل المراجعة: نفس كلمات وجمل الأيام ' + endMile.start + ' لـ ' + endMile.end + '، مفيش أي حاجة جديدة.' :
-                    'ده يوم آخر البلوك. خلّص خطوات النهاردة وهتفتح مراجعة الأيام ' + endMile.start + ' - ' + endMile.end + '.') + '</p>' +
-                '<div class="bar"><a class="link" href="#/milestone/' + endMile.k + '"><button class="primary">افتح المراجعة</button></a></div></div></div>';
-        }
-
-        var cps = chatPairs(day), cshown = Number(S.chat[day.n] || 0);
-        if (cshown > cps.length) cshown = cps.length;
-        out += '<div class="group"><h2>دردشة اليوم</h2><div class="block block-tap" data-act="open" data-to="#/chat">' +
-            '<div class="block-head"><span class="block-name">دردشة · ' + cps.length + ' تبادل</span>' +
-            '<button class="small' + (cshown >= cps.length ? ' sel' : '') + '">' + (cshown >= cps.length ? 'خلصتها ✓' : cshown + ' من ' + cps.length) + '</button></div>' +
-            '<p class="block-what">التطبيق يسأل بالإنجليزي، وانت تجاوب بصوت عالي، وتسمع الرد عادي وبطيء. كله من كلمات النهاردة.</p>' +
-            '<a class="link" href="#/chat"><button class="small">افتح الدردشة</button></a></div></div>';
-
-        out += songCard('أغنية اليوم', songOf(day.n), 'الأغنية دي فيها بعض كلمات النهاردة، مش كلها.');
-
-        /* الكلمات */
-        out += '<div class="group"><h2>كلمات النهاردة</h2>' +
-            '<button class="small" data-act="say" data-t="' + esc(day.items.map(function (i) { return i.w; }).join('. ')) + '">اسمعهم كلهم</button>' +
-            '<div class="words">';
+        /* 1 - كلمات النهاردة */
+        out += '<div class="group"><div class="step-head"><span class="step-num">1</span><h2>كلمات النهاردة</h2></div>' +
+            '<p class="hint">دي الكلمات الجديدة بتاعت النهاردة. اسمع الكلمة وقولها ورا الصوت بصوت عالي.</p>' +
+            '<div class="bar"><button class="say" data-act="say" data-split="1" data-r="1" data-t="' + esc(allWords) + '">اسمعهم كلهم</button>' +
+            '<button class="say slow" data-act="say" data-split="1" data-r="0.55" data-t="' + esc(allWords) + '">بطيء</button></div><div class="words">';
         day.items.forEach(function (it) {
             out += '<div class="word"><div class="word-top"><bdi class="en">' + esc(it.w) + '</bdi>' +
                 '<button class="say" data-act="say" data-t="' + esc(it.w) + '">اسمعها</button></div>' +
                 '<div class="pr">' + esc(it.pr) + '</div><div class="ar">' + esc(it.ar) + '</div>' +
                 '<div class="ex">' + esc(it.ex) + '</div><div class="exar">' + esc(it.exAr) + '</div></div>';
         });
-        out += '</div></div>';
+        out += '</div><div class="bar"><button class="small' + (t.flags[0] ? ' sel' : '') + '" data-act="words-done" data-d="' + day.n + '">' +
+            (t.flags[0] ? 'خلصت الكلمات ✓' : 'خلصت الكلمات') + '</button></div></div>';
 
-        /* الحوار */
-        out += '<div class="group"><h2>حوار قصير</h2><p class="hint">6 جمل بس، حوالي 20 ثانية. الصوت بيقرا نفس المكتوب بالحرف. قول ردك بصوتك الأول، وبعدين شوف الرد.</p>' +
-            '<div class="bar"><button class="say" data-act="dlgall" data-r="1" data-n="' + day.n + '">الحوار عادي</button>' +
-            '<button class="say slow" data-act="dlgall" data-r="0.55" data-n="' + day.n + '">الحوار بطيء</button>' +
-            '<button class="small" data-act="say-stop">إيقاف</button></div>';
-        day.dialog.forEach(function (l, i) {
-            var open = !!U.dlg[day.n + '-' + i];
-            out += '<div class="line"><p class="q">' + esc(l.q) + '</p><p class="qar">' + esc(l.qAr) + '</p>' +
-                '<div class="line-foot"><button class="small" data-act="dlg" data-i="' + day.n + '-' + i + '">' + (open ? 'اخفي' : 'شوف الرد') + '</button>' +
-                '<button class="say" data-act="say" data-t="' + esc(l.q) + '">اسمع</button></div>' +
-                (open ? '<div class="answer"><p>' + esc(l.a) + '</p><p class="qar">' + esc(l.aAr) + '</p>' +
-                    '<div class="bar"><button class="say" data-act="say" data-t="' + esc(l.a) + '">اسمع الرد</button></div></div>' : '') + '</div>';
-        });
-        out += '</div>';
+        /* 2 - مراجعة كلمات اليوم اللي قبله */
+        out += '<div class="group"><div class="step-head"><span class="step-num">2</span><h2>مراجعة كلمات ' + (prev ? 'يوم ' + prev.n : 'اليوم اللي قبله') + '</h2></div>';
+        if (!prev) {
+            out += '<div class="callout"><b>ده أول يوم</b><p>مفيش يوم قبله، فمفيش مراجعة النهاردة. من بكره هتلاقي هنا كلمات اليوم اللي قبله، وتحت كل كلمة الجملة اللي تقولها.</p></div></div>';
+        } else {
+            out += '<p class="hint">دي كلمات اليوم اللي قبله. تحت كل كلمة جملة مكتوبة: قولها بصوت عالي، وبعدين اسمعها واتأكد إنك قلت زيها.</p><div class="words">';
+            prev.items.forEach(function (it) {
+                out += '<div class="word"><div class="word-top"><bdi class="en">' + esc(it.w) + '</bdi><span class="ar">' + esc(it.ar) + '</span></div>' +
+                    '<p class="say-it">قول: <bdi class="en" dir="ltr">' + esc(it.ex) + '</bdi></p>' +
+                    '<p class="exar">' + esc(it.exAr) + '</p>' +
+                    '<div class="bar"><button class="say" data-act="say" data-t="' + esc(it.ex) + '">اسمع الجملة</button></div></div>';
+            });
+            out += '</div><div class="bar"><button class="small' + (t.flags[1] ? ' sel' : '') + '" data-act="rev-done" data-d="' + day.n + '">' +
+                (t.flags[1] ? 'خلصت المراجعة ✓' : 'خلصت المراجعة') + '</button></div></div>';
+        }
 
-        /* الاختبار */
-        out += '<div class="group"><h2>اختبار صغير</h2><p class="hint">اضغط على الاختيار وهتعرف صح ولا غلط.</p>';
+        /* 3 - تمرين النهاردة */
+        out += '<div class="group"><div class="step-head"><span class="step-num">3</span><h2>تمرين النهاردة</h2></div>' +
+            '<p class="hint">' + t.qs.length + ' أسئلة صغيرة على كلمات النهاردة. اضغط على الاختيار وهتعرف صح ولا غلط.</p>';
         t.qs.forEach(function (q, i) {
             var k = day.n + '-' + i;
             var picked = S.quiz[k];
@@ -504,30 +445,73 @@
             });
             out += '</div>';
             if (picked !== undefined) {
-                out += picked === q.answer
-                    ? '<p class="ok-txt">صح</p>'
-                    : '<p class="no-txt">' + mix('لأ. ' + q.why) + '</p>';
+                out += picked === q.answer ? '<p class="ok-txt">صح</p>' : '<p class="no-txt">' + mix('لأ. ' + q.why) + '</p>';
             }
             out += '</div>';
         });
-        out += '<p class="score">صح ' + t.qRight + ' من ' + t.qs.length + '.</p></div>';
+        out += '<p class="score">صح ' + t.qRight + ' من ' + t.qs.length + '.</p>' +
+            '<p class="panel-label">واكتب جملة واحدة</p><p class="hint">' + mix(day.write) + '</p>' +
+            '<textarea data-w="notes" data-d="' + day.n + '" placeholder="Write here...">' + esc(S.notes[day.n] || '') + '</textarea>' +
+            '<div class="bar"><button class="primary' + (done ? ' sel' : '') + '" data-act="day-done" data-d="' + day.n + '">' +
+            (done ? 'خلصت النهاردة ✓' : 'خلصت النهاردة') + '</button></div>';
+        if (done) {
+            out += '<div class="callout"><b>خلصت اليوم ' + day.n + ' ✓</b><p>' +
+                (day.n < allDays.length
+                    ? 'الجزء اللي بعده جاهز. اليوم ' + (day.n + 1) + ' هيديك كلمات جديدة، وهيراجع كلمات النهاردة.'
+                    : 'ده آخر يوم في الـ 14. افتح الخطة وراجع الأيام اللي فاتت.') + '</p>' +
+                (day.n < allDays.length ? '<div class="bar"><button class="primary" data-act="day" data-d="' + (day.n + 1) + '">افتح اليوم ' + (day.n + 1) + '</button></div>' : '') + '</div>';
+        }
+        out += '</div>';
 
-        /* الكتابة */
-        out += '<div class="group"><h2>اكتب</h2><p class="hint">' + mix(day.write) + '</p>' +
-            '<textarea data-w="notes" data-d="' + day.n + '" placeholder="Write here...">' + esc(S.notes[day.n] || '') + '</textarea></div>';
+        /* مراجعة البلوك */
+        var endMile = null;
+        milestones().forEach(function (m) { if (m.end === day.n) endMile = m; });
+        if (endMile) {
+            var mDone = !!S.mile[endMile.k], mOpen = mileOpen(endMile);
+            out += '<div class="group"><div class="callout"><b>مراجعة الأيام ' + endMile.start + ' - ' + endMile.end + (mDone ? ' — خلصتها ✓' : (mOpen ? ' — جاهزة' : '')) + '</b>' +
+                '<p>' + (mOpen ? 'ده آخر يوم في البلوك. خلّص جزء النهاردة، وبعدين اعمل المراجعة: كلمات وجمل الأيام ' + endMile.start + ' لـ ' + endMile.end + '، مفيش أي حاجة جديدة.' :
+                    'ده آخر يوم في البلوك. خلّص جزء النهاردة وهتفتح مراجعة الأيام ' + endMile.start + ' - ' + endMile.end + '.') + '</p>' +
+                '<div class="bar"><a class="link" href="#/milestone/' + endMile.k + '"><button class="primary">افتح المراجعة</button></a></div></div></div>';
+        }
 
-        /* الفيديو */
-        out += '<div class="group"><h2>قبل ما تبعت</h2><p class="hint">شوفت فيديو النهاردة؟</p><div class="bar">' +
-            '<button class="small' + (S.video[day.n] === 'yes' ? ' sel' : '') + '" data-act="vid" data-d="' + day.n + '" data-v="yes">شوفته</button>' +
-            '<button class="small' + (S.video[day.n] === 'no' ? ' sel' : '') + '" data-act="vid" data-d="' + day.n + '" data-v="no">لسه</button></div>' +
-            '<p class="hint">التطبيق مش شايف انت فتحت الفيديو ولا لأ، فقوللي بنفسك.</p></div>';
+        /* الأغنية */
+        out += songCard('أغنية اليوم', songOf(day.n), 'الأغنية دي فيها بعض كلمات النهاردة، مش كلها.');
 
-        /* اختيار اليوم */
-        out += '<div class="group"><h2>يوم تاني</h2><div class="days">';
-        allDays.forEach(function (d) {
-            out += '<button class="small' + (d.n === day.n ? ' sel' : '') + '" data-act="day" data-d="' + d.n + '">يوم ' + d.n + '</button>';
+        /* حاجات زيادة، اختياري */
+        var vid = (steps[day.n] && steps[day.n].watch && steps[day.n].watch.url) || '';
+        out += '<div class="group"><p class="panel-label">حاجات زيادة (اختياري)</p>' +
+            '<p class="hint">مش جزء من اليوم. افتحها لو عايز تسمع أو تتكلم أكتر.</p><div class="bar">' +
+            '<a class="link" href="#/dialog"><button class="small">حوار النهاردة</button></a>' +
+            '<a class="link" href="#/chat"><button class="small">دردشة النهاردة</button></a>' +
+            (vid ? '<a class="link" href="' + esc(vid) + '" target="_blank" rel="noopener"><button class="small">فيديو النهاردة</button></a>' : '') +
+            '</div></div>';
+
+        /* التقرير */
+        out += '<div class="agent"><p class="agent-title">خلصت النهاردة؟</p>' +
+            '<p class="hint">خطوات ' + t.nDone + ' من 4 · اختبار ' + t.qRight + ' من ' + t.qs.length + '</p>' +
+            '<div class="bar"><button class="primary" data-act="send">ابعت تقدمي للمدرس</button>' +
+            '<button class="small" data-act="copy">انسخ التقرير</button></div>' +
+            '<p class="sent">' + esc(U.msg) + '</p></div>';
+
+        return out;
+    }
+
+    function dialogPage() {
+        var day = dayByN(S.current) || allDays[0];
+        var out = '<div class="group"><p class="panel-label">اليوم ' + day.n + ' من 14</p><h2>حوار النهاردة</h2>' +
+            '<p class="hint">جمل قصيرة من كلمات النهاردة. قول ردك بصوتك الأول، وبعدين اسمع الرد.</p>' +
+            '<div class="bar"><button class="say" data-act="dlgall" data-r="1" data-n="' + day.n + '">عادي</button>' +
+            '<button class="say slow" data-act="dlgall" data-r="0.55" data-n="' + day.n + '">بطيء</button>' +
+            '<button class="small" data-act="say-stop">إيقاف</button></div>';
+        day.dialog.forEach(function (l, i) {
+            var open = !!U.dlg[day.n + '-' + i];
+            out += '<div class="line"><p class="q">' + esc(l.q) + '</p><p class="qar">' + esc(l.qAr) + '</p>' +
+                '<div class="line-foot"><button class="small" data-act="dlg" data-i="' + day.n + '-' + i + '">' + (open ? 'اخفي' : 'شوف الرد') + '</button>' +
+                '<button class="say" data-act="say" data-t="' + esc(l.q) + '">اسمع</button></div>' +
+                (open ? '<div class="answer"><p>' + esc(l.a) + '</p><p class="qar">' + esc(l.aAr) + '</p>' +
+                    '<div class="bar"><button class="say" data-act="say" data-t="' + esc(l.a) + '">اسمع الرد</button></div></div>' : '') + '</div>';
         });
-        out += '</div></div>';
+        out += '</div><div class="group"><a class="link" href="#/"><button class="small">ارجع لليوم</button></a></div>';
         return out;
     }
 
@@ -1024,6 +1008,7 @@
         else if (hash === '/write') body = practicePage('write');
         else if (hash === '/plan') body = planPage();
         else if (hash === '/chat') body = chatPage();
+        else if (hash === '/dialog') body = dialogPage();
         else if (hash.indexOf('/milestone') === 0) body = milestonePage(Number(hash.split('/')[2]) || 0);
         else { body = lessonPage(); tab = '/'; }
         var nav = TABS.map(function (t) {
@@ -1032,7 +1017,7 @@
         document.getElementById('app').innerHTML =
             '<div class="card"><div class="wrap">' +
             '<h1>إنجليزي من الصفر</h1>' +
-            '<p class="intro">4 خطوات في اليوم: اسمع، اتكلم، اكتب، اتفرج. ابدأ وامشي واحدة واحدة.</p>' +
+            '<p class="intro">كل يوم جزء واحد: كلمات جديدة، مراجعة كلمات اليوم اللي قبله، وتمرين قصير.</p>' +
             '<nav class="tabs">' + nav + '</nav>' +
             body +
             '<footer>التطبيق مش بديل عن الكلام مع ناس حقيقية.</footer>' +
@@ -1082,6 +1067,13 @@
         if (act === 'say-stop') {
             try { window.speechSynthesis.cancel(); } catch (e) {}
             return;
+        }
+        if (act === 'words-done') { S.done[stepKey(Number(el.getAttribute('data-d')), 1)] = true; save('done'); rerender(); return; }
+        if (act === 'rev-done') { S.done[stepKey(Number(el.getAttribute('data-d')), 2)] = true; save('done'); rerender(); return; }
+        if (act === 'day-done') {
+            var dn = Number(el.getAttribute('data-d'));
+            [1, 2, 3, 4].forEach(function (b) { S.done[stepKey(dn, b)] = true; });
+            save('done'); rerender(); return;
         }
         if (act === 'chat-reveal') {
             var cn = Number(el.getAttribute('data-n'));
