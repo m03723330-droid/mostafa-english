@@ -24,16 +24,85 @@
     function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
     function todayStr() { return iso(new Date()); }
     function dayOffset(n) { var d = new Date(); d.setDate(d.getDate() + n); return iso(d); }
-    function speak(text) {
+    var VOICES = [];
+    function loadVoices() {
+        try { VOICES = window.speechSynthesis ? (window.speechSynthesis.getVoices() || []) : []; } catch (e) { VOICES = []; }
+    }
+    if (window.speechSynthesis) {
+        loadVoices();
+        try { window.speechSynthesis.onvoiceschanged = loadVoices; } catch (e) {}
+    }
+    function usVoice() {
+        if (!VOICES.length) loadVoices();
+        var pref = ['Google US English', 'Samantha', 'Microsoft Aria', 'Microsoft Jenny', 'Microsoft Michelle', 'Alex', 'Ava'];
+        var i, j;
+        for (i = 0; i < pref.length; i++) {
+            for (j = 0; j < VOICES.length; j++) {
+                if (VOICES[j].name && VOICES[j].name.indexOf(pref[i]) > -1 && /^en/i.test(VOICES[j].lang || '')) return VOICES[j];
+            }
+        }
+        for (j = 0; j < VOICES.length; j++) {
+            if (/en[-_]US/i.test(VOICES[j].lang || '')) return VOICES[j];
+        }
+        for (j = 0; j < VOICES.length; j++) {
+            if (/^en/i.test(VOICES[j].lang || '')) return VOICES[j];
+        }
+        return null;
+    }
+    function speak(text, rate) {
         try {
             var synth = window.speechSynthesis;
             if (!synth) return;
             synth.cancel();
             var u = new SpeechSynthesisUtterance(text);
             u.lang = 'en-US';
-            u.rate = 0.85;
+            u.rate = rate || 1;
+            var v = usVoice();
+            if (v) u.voice = v;
             synth.speak(u);
         } catch (e) { /* مفيش صوت: النطق العربي مكتوب تحت الكلمة */ }
+    }
+    /* يقرأ الجمل بالترتيب، جملة جملة، بنفس النص المكتوب بالحرف */
+    function speakSeq(lines, rate) {
+        try {
+            var synth = window.speechSynthesis;
+            if (!synth) return;
+            synth.cancel();
+            var v = usVoice();
+            lines.forEach(function (t) {
+                var u = new SpeechSynthesisUtterance(String(t));
+                u.lang = 'en-US';
+                u.rate = rate || 1;
+                if (v) u.voice = v;
+                synth.speak(u);
+            });
+        } catch (e) {}
+    }
+
+    /* زرين لكل جملة: عادي (سرعة أمريكية طبيعية) وبطيء (واضح حرف حرف) */
+    function addSpeedButtons() {
+        var btns = document.querySelectorAll('#app button[data-act="say"]');
+        for (var i = 0; i < btns.length; i++) {
+            var b = btns[i];
+            if (b.getAttribute('data-split')) continue;
+            b.setAttribute('data-split', '1');
+            b.setAttribute('data-r', '1');
+            var label = b.textContent.trim();
+            var all = label.indexOf('كلهم') > -1;
+            b.textContent = all ? 'الكل عادي' : 'عادي';
+            var slow = document.createElement('button');
+            slow.className = 'say slow';
+            slow.setAttribute('data-act', 'say');
+            slow.setAttribute('data-t', b.getAttribute('data-t'));
+            slow.setAttribute('data-r', '0.55');
+            slow.setAttribute('data-split', '1');
+            slow.textContent = all ? 'الكل بطيء' : 'بطيء';
+            var wrap = document.createElement('span');
+            wrap.className = 'saygrp';
+            b.parentNode.insertBefore(wrap, b);
+            wrap.appendChild(b);
+            wrap.appendChild(slow);
+        }
     }
 
     /* ---------- تخزين ---------- */
@@ -359,13 +428,17 @@
         out += '</div></div>';
 
         /* الحوار */
-        out += '<div class="group"><h2>حوار قصير</h2><p class="hint">قول ردك بصوتك الأول، وبعدين شوف الرد.</p>';
+        out += '<div class="group"><h2>حوار قصير</h2><p class="hint">6 جمل بس، حوالي 20 ثانية. الصوت بيقرا نفس المكتوب بالحرف. قول ردك بصوتك الأول، وبعدين شوف الرد.</p>' +
+            '<div class="bar"><button class="say" data-act="dlgall" data-r="1" data-n="' + day.n + '">الحوار عادي</button>' +
+            '<button class="say slow" data-act="dlgall" data-r="0.55" data-n="' + day.n + '">الحوار بطيء</button>' +
+            '<button class="small" data-act="say-stop">إيقاف</button></div>';
         day.dialog.forEach(function (l, i) {
             var open = !!U.dlg[day.n + '-' + i];
             out += '<div class="line"><p class="q">' + esc(l.q) + '</p><p class="qar">' + esc(l.qAr) + '</p>' +
                 '<div class="line-foot"><button class="small" data-act="dlg" data-i="' + day.n + '-' + i + '">' + (open ? 'اخفي' : 'شوف الرد') + '</button>' +
                 '<button class="say" data-act="say" data-t="' + esc(l.q) + '">اسمع</button></div>' +
-                (open ? '<div class="answer"><p>' + esc(l.a) + '</p><p class="qar">' + esc(l.aAr) + '</p></div>' : '') + '</div>';
+                (open ? '<div class="answer"><p>' + esc(l.a) + '</p><p class="qar">' + esc(l.aAr) + '</p>' +
+                    '<div class="bar"><button class="say" data-act="say" data-t="' + esc(l.a) + '">اسمع الرد</button></div></div>' : '') + '</div>';
         });
         out += '</div>';
 
@@ -724,6 +797,7 @@
             body +
             '<footer>التطبيق مش بديل عن الكلام مع ناس حقيقية.</footer>' +
             '</div></div>';
+        addSpeedButtons();
     }
 
     /* ---------- الأحداث ---------- */
@@ -753,7 +827,22 @@
             }
             rerender(); return;
         }
-        if (act === 'say') { speak(el.getAttribute('data-t')); return; }
+        if (act === 'say') {
+            var rr = el.getAttribute('data-r');
+            speak(el.getAttribute('data-t'), rr ? Number(rr) : 0);
+            return;
+        }
+        if (act === 'dlgall') {
+            var dline = dayByN(Number(el.getAttribute('data-n'))) || day;
+            var lines = [];
+            dline.dialog.forEach(function (l) { lines.push(l.q); lines.push(l.a); });
+            speakSeq(lines, Number(el.getAttribute('data-r') || 1));
+            return;
+        }
+        if (act === 'say-stop') {
+            try { window.speechSynthesis.cancel(); } catch (e) {}
+            return;
+        }
         if (act === 'dlg') {
             var i = el.getAttribute('data-i');
             U.dlg[i] = !U.dlg[i]; rerender(); return;
