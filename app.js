@@ -154,7 +154,8 @@
         recall: 'en.oldrecall.v1', mix: 'en.mix.v1', started: 'en.started.v1',
         drill: 'en.drill.v1', recap: 'en.recap.v1', speak: 'en.speak.v1', write: 'en.write.v1',
         mile: 'en.mile.v1', mileq: 'en.mileq.v1', chat: 'en.chat.v1',
-        alltext: 'en.alltext.v1', outbox: 'en.outbox.v1', mistakes: 'en.mistakes.v1'
+        alltext: 'en.alltext.v1', outbox: 'en.outbox.v1', mistakes: 'en.mistakes.v1',
+        daywrong: 'en.daywrong.v1'
     };
     function read(k, def) {
         try { var v = localStorage.getItem(k); return v == null ? def : JSON.parse(v); } catch (e) { return def; }
@@ -168,7 +169,8 @@
         drill: read(K.drill, null), recap: read(K.recap, {}),
         speak: read(K.speak, {}), write: read(K.write, {}),
         mile: read(K.mile, {}), mileq: read(K.mileq, {}), chat: read(K.chat, {}),
-        alltext: read(K.alltext, {}), outbox: read(K.outbox, []), mistakes: read(K.mistakes, {})
+        alltext: read(K.alltext, {}), outbox: read(K.outbox, []), mistakes: read(K.mistakes, {}),
+        daywrong: read(K.daywrong, {})
     };
     function save(name) { write(K[name], S[name]); }
 
@@ -255,6 +257,11 @@
         var m = S.mistakes[w] || { right: 0, wrong: 0, day: dayN };
         m.wrong = (m.wrong || 0) + 1; m.right = 0; m.day = dayN || m.day;
         S.mistakes[w] = m; save('mistakes');
+        if (dayN) {
+            var dw = S.daywrong[dayN] || {};
+            dw[w] = (dw[w] || 0) + 1;
+            S.daywrong[dayN] = dw; save('daywrong');
+        }
     }
     function markRight(w) {
         if (!w || !S.mistakes[w]) return;
@@ -398,6 +405,27 @@
             qs: qs, qRight: qRight, known: known, forgot: forgot, flags: flags, nDone: nDone,
             oldNum: oldNum, oldRec: oldRec, mixToday: mixToday
         };
+    }
+
+    function nowStr() {
+        var d = new Date(), h = d.getHours(), m = d.getMinutes();
+        var ap = h < 12 ? 'ص' : 'م', hh = h % 12;
+        if (hh === 0) hh = 12;
+        return hh + ':' + (m < 10 ? '0' : '') + m + ' ' + ap;
+    }
+    function dayReport(n) {
+        var d = dayByN(n) || allDays[0];
+        var L = [];
+        L.push('خلصت اليوم ' + n + ' من 14 — ' + d.title);
+        var bad = S.daywrong[n] || {};
+        var words = Object.keys(bad).map(function (w) { return w + (bad[w] > 1 ? ' (' + bad[w] + ' مرات)' : ''); });
+        L.push('كلمات غلطت فيها: ' + (words.length ? words.join(' / ') : 'مفيش'));
+        var txt = (S.alltext[n] || '').trim();
+        L.push('كتبت في "اكتب كل حاجة":');
+        L.push(txt || '(مكتبش حاجة)');
+        var dt = new Date();
+        L.push('خلصت الساعة ' + nowStr() + ' — ' + dt.getDate() + '/' + (dt.getMonth() + 1));
+        return L.join('\n');
     }
 
     function reportText(day) {
@@ -554,9 +582,8 @@
         out += '<div class="group blk b4"><div class="step-head"><span class="step-num">4</span><h2>اكتب كل حاجة</h2><span class="chip">كتابة</span></div>' +
             '<p class="hint">اكتب كل اللي اتعلمته في اليوم ده، جملة ورا جملة، زي ما بتحكي لحد. مش لازم تكون صح 100%، انا اللي هصححهالك.</p>' +
             '<textarea class="big" data-w="alltext" data-d="' + day.n + '" placeholder="مرحبا اسمي مصطفى انا من مصر عندي اخ واحد ...">' + esc(allTxt) + '</textarea>' +
-            '<div class="bar"><button class="primary" data-act="sendall" data-d="' + day.n + '">ابعت اللي كتبته</button>' +
-            '<button class="' + (done ? 'sel' : '') + '" data-act="day-done" data-d="' + day.n + '">' + (done ? 'خلصت النهاردة ✓' : 'خلصت النهاردة') + '</button></div>' +
-            '<p class="hint">' + (day.n < allDays.length ? 'لما تدوس "خلصت النهاردة" هيفتحلك اليوم ' + (day.n + 1) + ' على طول.' : 'ده آخر يوم في الـ 14.') + '</p>' +
+            '<div class="bar"><button class="primary" data-act="sendall" data-d="' + day.n + '">ابعت اللي كتبته</button></div>' +
+            '<p class="hint">' + (day.n < allDays.length ? 'لما تخلص النهاردة، انزل لآخر الصفحة ودوس "خلصت اليوم — ابعت".' : 'ده آخر يوم في الـ 14.') + '</p>' +
             (pend.length ? '<div class="callout"><b>عندك كلام محفوظ لسه ما اتبعتش</b><p>محفوظ على الموبايل، مش هيضيع. دوس الزرار وهيتحط في الواتساب.</p>' +
                 '<div class="bar"><button class="primary" data-act="resend">ابعت المحفوظ</button></div></div>' : '') +
             '<p class="sent">' + esc(U.msg4) + '</p></div>';
@@ -586,9 +613,10 @@
 
         /* التقرير */
         out += '<div class="agent"><p class="agent-title">خلصت النهاردة؟</p>' +
-            '<p class="hint">خطوات ' + t.nDone + ' من 4 · اختبار ' + t.qRight + ' من ' + t.qs.length + '</p>' +
-            '<div class="bar"><button class="primary" data-act="send">ابعت تقدمي للمدرس</button>' +
-            '<button class="small" data-act="copy">انسخ التقرير</button></div>' +
+            '<p class="hint">دوس الزرار ده، هيبعت للمدرس: اليوم واسمه، الكلمات اللي غلطت فيها، اللي كتبته، والساعة. ' +
+            'خطوات ' + t.nDone + ' من 4 · اختبار ' + t.qRight + ' من ' + t.qs.length + '</p>' +
+            '<div class="bar"><button class="primary dayfinish" data-act="day-send" data-d="' + day.n + '">خلصت اليوم — ابعت</button></div>' +
+            '<div class="bar"><button class="small" data-act="copy" data-d="' + day.n + '">انسخ التقرير</button></div>' +
             '<p class="sent">' + esc(U.msg) + '</p></div>';
 
         return out;
@@ -1198,6 +1226,7 @@
         if (act === 'resend') {
             var pd = (S.outbox || []).filter(function (o) { return o.status === 'pending'; })[0];
             if (!pd) { U.msg4 = 'مفيش حاجة مستنية.'; rerender(); return; }
+            if (pd.kind === 'report') { sendDayReport(pd.day, pd.text); return; }
             sendAllText(pd.day, pd.text);
             return;
         }
@@ -1376,8 +1405,25 @@
         if (act === 'recap-done') {
             S.recap[el.getAttribute('data-d')] = true; save('recap'); rerender(); return;
         }
+        if (act === 'day-send') {
+            var sn = Number(el.getAttribute('data-d')) || day.n;
+            var rpt = dayReport(sn);
+            var already = [1, 2, 3, 4].every(function (b) { return S.done[stepKey(sn, b)]; });
+            if (!already) {
+                [1, 2, 3, 4].forEach(function (b) { S.done[stepKey(sn, b)] = true; });
+                save('done');
+                U.justDone = sn;
+                if (sn === S.current && sn < allDays.length) {
+                    S.current = sn + 1; save('current');
+                    S.started[sn + 1] = true; save('started');
+                }
+            }
+            sendDayReport(sn, rpt);
+            return;
+        }
         if (act === 'copy') {
-            var text = reportText(day);
+            var cn = Number(el.getAttribute('data-d')) || day.n;
+            var text = dayReport(cn);
             copyText(text).then(function () { U.msg = 'اتنسخ. الصقه في الواتساب.'; rerender(); },
                 function () { U.msg = 'مش عارف أنسخ لوحده. اضغط مطوّل على التقرير وانسخه.'; rerender(); });
             return;
@@ -1415,6 +1461,28 @@
             navigator.share({ title: 'اليوم ' + n, text: payload }).then(markSent, keepIt);
         } else {
             copyText(payload).then(markSent, keepIt);
+        }
+    }
+
+    function sendDayReport(n, payload) {
+        S.outbox = (S.outbox || []).filter(function (o) { return !(o.kind === 'report' && o.day === n); });
+        S.outbox.push({ day: n, text: payload, kind: 'report', ts: Date.now(), status: 'pending' });
+        save('outbox');
+        function done() {
+            (S.outbox || []).forEach(function (o) { if (o.kind === 'report' && o.day === n) o.status = 'sent'; });
+            save('outbox');
+            U.msg = 'اتبعت. هتلاقيه في واتساب، والتصحيح هيجيلك هناك.';
+            rerender();
+        }
+        function keep() {
+            U.msg = 'التقرير محفوظ على الموبايل. دوس "ابعت المحفوظ" أول ما تقدر.';
+            rerender();
+        }
+        if (navigator.onLine === false) { keep(); return; }
+        if (navigator.share) {
+            navigator.share({ title: 'اليوم ' + n, text: payload }).then(done, keep);
+        } else {
+            copyText(payload).then(done, keep);
         }
     }
 
