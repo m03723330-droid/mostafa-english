@@ -111,7 +111,7 @@
         review: 'en.review.v2', video: 'en.video.v1', streak: 'en.streak.v1',
         recall: 'en.oldrecall.v1', mix: 'en.mix.v1', started: 'en.started.v1',
         drill: 'en.drill.v1', recap: 'en.recap.v1', speak: 'en.speak.v1', write: 'en.write.v1',
-        mile: 'en.mile.v1', mileq: 'en.mileq.v1'
+        mile: 'en.mile.v1', mileq: 'en.mileq.v1', chat: 'en.chat.v1'
     };
     function read(k, def) {
         try { var v = localStorage.getItem(k); return v == null ? def : JSON.parse(v); } catch (e) { return def; }
@@ -124,7 +124,7 @@
         mix: read(K.mix, {}), started: read(K.started, {}),
         drill: read(K.drill, null), recap: read(K.recap, {}),
         speak: read(K.speak, {}), write: read(K.write, {}),
-        mile: read(K.mile, {}), mileq: read(K.mileq, {})
+        mile: read(K.mile, {}), mileq: read(K.mileq, {}), chat: read(K.chat, {})
     };
     function save(name) { write(K[name], S[name]); }
 
@@ -432,6 +432,14 @@
                 '<div class="bar"><a class="link" href="#/milestone/' + endMile.k + '"><button class="primary">افتح المراجعة</button></a></div></div></div>';
         }
 
+        var cps = chatPairs(day), cshown = Number(S.chat[day.n] || 0);
+        if (cshown > cps.length) cshown = cps.length;
+        out += '<div class="group"><h2>دردشة اليوم</h2><div class="block block-tap" data-act="open" data-to="#/chat">' +
+            '<div class="block-head"><span class="block-name">دردشة · ' + cps.length + ' تبادل</span>' +
+            '<button class="small' + (cshown >= cps.length ? ' sel' : '') + '">' + (cshown >= cps.length ? 'خلصتها ✓' : cshown + ' من ' + cps.length) + '</button></div>' +
+            '<p class="block-what">التطبيق يسأل بالإنجليزي، وانت تجاوب بصوت عالي، وتسمع الرد عادي وبطيء. كله من كلمات النهاردة.</p>' +
+            '<a class="link" href="#/chat"><button class="small">افتح الدردشة</button></a></div></div>';
+
         /* الكلمات */
         out += '<div class="group"><h2>كلمات النهاردة</h2>' +
             '<button class="small" data-act="say" data-t="' + esc(day.items.map(function (i) { return i.w; }).join('. ')) + '">اسمعهم كلهم</button>' +
@@ -646,6 +654,51 @@
         });
         if (!ms.length) out += '<div class="row"><span class="name">لسه</span><span class="detail">أول مراجعة بعد اليوم 5</span></div>';
         out += '</div></div>';
+        return out;
+    }
+
+    /* ---------- دردشة اليوم ---------- */
+    function chatPairs(day) {
+        var out = [];
+        day.dialog.forEach(function (p) { out.push({ q: p.q, a: p.a }); });
+        ((window.CHAT || {})[day.n] || []).forEach(function (p) { out.push({ q: p[0], a: p[1] }); });
+        return out;
+    }
+    function chatPage() {
+        var day = dayByN(S.current) || allDays[0];
+        var pairs = chatPairs(day);
+        var shown = Number(S.chat[day.n] || 0);
+        if (shown > pairs.length) shown = pairs.length;
+        var out = '<div class="group"><h2>دردشة يوم ' + day.n + '</h2>' +
+            '<p class="hint">زي دردشة حقيقية: التطبيق يسأل، وانت تجاوب بصوت عالي، وبعدين تسمع الرد وتشوفه. ' + pairs.length + ' تبادل، وكل كلمة منهم من كلمات النهاردة.</p>' +
+            '<div class="facts"><div class="fact"><span>وصلت</span><span>' + shown + ' من ' + pairs.length + '</span></div>' +
+            '<div class="fact"><span>الحالة</span><span>' + (shown >= pairs.length ? 'خلصتها ✓' : 'شغالة') + '</span></div></div>' +
+            '<div class="bar"><button class="say" data-act="chatall" data-r="1" data-n="' + day.n + '">اسمع الدردشة عادي</button>' +
+            '<button class="say slow" data-act="chatall" data-r="0.55" data-n="' + day.n + '">اسمع الدردشة بطيء</button>' +
+            '<button class="small" data-act="say-stop">إيقاف</button></div></div>';
+        out += '<div class="group chat">';
+        pairs.forEach(function (p, i) {
+            out += '<div class="ex"><div class="bubble app"><p>' + esc(p.q) + '</p><div class="bar">' +
+                '<button class="say" data-act="say" data-t="' + esc(p.q) + '">اسمع السؤال</button></div></div>';
+            if (i < shown) {
+                out += '<div class="bubble me"><p>' + esc(p.a) + '</p><div class="bar">' +
+                    '<button class="say" data-act="say" data-t="' + esc(p.a) + '">اسمع الرد</button></div></div>';
+            } else if (i === shown) {
+                out += '<div class="bubble ghost"><p>قول ردك بصوت عالي الأول، وبعدين اسمع الرد.</p><div class="bar">' +
+                    '<button class="primary" data-act="chat-reveal" data-n="' + day.n + '">شوف الرد واسمعها</button></div></div>';
+            } else {
+                out += '<div class="bubble ghost"><p>···</p></div>';
+            }
+            out += '</div>';
+        });
+        out += '</div>';
+        if (shown >= pairs.length) {
+            out += '<div class="group"><div class="callout"><b>خلصت دردشة يوم ' + day.n + ' ✓</b><p>عيدها بكره بصوت عالي، واستخدم نفس الجمل مع حد حقيقي.</p></div>' +
+                '<div class="bar"><button class="small" data-act="chat-reset" data-n="' + day.n + '">اعيدها من الأول</button>' +
+                '<a class="link" href="#/"><button class="small">رجوع للدرس</button></a></div></div>';
+        } else {
+            out += '<div class="group"><div class="bar"><a class="link" href="#/"><button class="small">رجوع للدرس</button></a></div></div>';
+        }
         return out;
     }
 
@@ -940,6 +993,7 @@
         else if (hash === '/speak') body = practicePage('speak');
         else if (hash === '/write') body = practicePage('write');
         else if (hash === '/plan') body = planPage();
+        else if (hash === '/chat') body = chatPage();
         else if (hash.indexOf('/milestone') === 0) body = milestonePage(Number(hash.split('/')[2]) || 0);
         else { body = lessonPage(); tab = '/'; }
         var nav = TABS.map(function (t) {
@@ -997,6 +1051,22 @@
         }
         if (act === 'say-stop') {
             try { window.speechSynthesis.cancel(); } catch (e) {}
+            return;
+        }
+        if (act === 'chat-reveal') {
+            var cn = Number(el.getAttribute('data-n'));
+            S.chat[cn] = Number(S.chat[cn] || 0) + 1;
+            save('chat'); rerender(); return;
+        }
+        if (act === 'chat-reset') {
+            var cn2 = Number(el.getAttribute('data-n'));
+            S.chat[cn2] = 0; save('chat'); rerender(); return;
+        }
+        if (act === 'chatall') {
+            var cn3 = Number(el.getAttribute('data-n')), cd = dayByN(cn3) || day;
+            var clines = [];
+            chatPairs(cd).forEach(function (p) { clines.push(p.q); clines.push(p.a); });
+            speakSeq(clines, Number(el.getAttribute('data-r') || 1));
             return;
         }
         if (act === 'mile-done') {
