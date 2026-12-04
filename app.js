@@ -40,7 +40,8 @@
     var K = {
         done: 'en.done.v1', current: 'en.current.v1', notes: 'en.notes.v1', quiz: 'en.quiz.v1',
         review: 'en.review.v2', video: 'en.video.v1', streak: 'en.streak.v1',
-        recall: 'en.oldrecall.v1', mix: 'en.mix.v1', started: 'en.started.v1'
+        recall: 'en.oldrecall.v1', mix: 'en.mix.v1', started: 'en.started.v1',
+        drill: 'en.drill.v1', recap: 'en.recap.v1'
     };
     function read(k, def) {
         try { var v = localStorage.getItem(k); return v == null ? def : JSON.parse(v); } catch (e) { return def; }
@@ -50,15 +51,18 @@
         done: read(K.done, {}), current: read(K.current, 1), notes: read(K.notes, {}),
         quiz: read(K.quiz, {}), review: read(K.review, {}), video: read(K.video, {}),
         streak: read(K.streak, { count: 0, last: '' }), recall: read(K.recall, {}),
-        mix: read(K.mix, {}), started: read(K.started, {})
+        mix: read(K.mix, {}), started: read(K.started, {}),
+        drill: read(K.drill, null), recap: read(K.recap, {})
     };
     function save(name) { write(K[name], S[name]); }
 
-    var U = { dlg: {}, oldReveal: false, mixReveal: {}, revReveal: false, msg: '' };
+    var U = { dlg: {}, oldReveal: false, mixReveal: {}, revReveal: false, msg: '', drillPeek: -1 };
 
     /* ---------- قواعد المراجعة ---------- */
-    var INTERVALS = [1, 3, 7, 14, 30];
+    var INTERVALS = [1, 2, 4, 7, 10];
     var OLD_GAP = 5;
+    var DRILL_LIMIT = 12;
+    var DRILL_STEP = 5;
     var MARKS = [
         { value: 'good', label: 'فاكر كويس' },
         { value: 'some', label: 'فاكر شوية' },
@@ -94,6 +98,82 @@
             });
         }
         return out;
+    }
+
+    /* ---------- الكلمات اللي خدها ---------- */
+    function learnedPool() {
+        var pool = [];
+        allDays.forEach(function (d) {
+            var any = [1, 2, 3, 4].some(function (b) { return S.done[stepKey(d.n, b)]; });
+            if (any) d.items.forEach(function (it) { pool.push({ day: d.n, it: it }); });
+        });
+        return pool;
+    }
+    function wordState(dayN, w) {
+        var r = S.review[dayN + ':' + w];
+        if (!r || !r.seen) return { label: 'جديدة', cls: 'new' };
+        if (r.box >= 2) return { label: 'ثابتة', cls: 'solid' };
+        if (r.box === 1) return { label: 'بتثبت', cls: 'mid' };
+        return { label: 'محتاجة مراجعة', cls: 'weak' };
+    }
+    function hashStr(s) {
+        var h = 2166136261;
+        for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+        return h >>> 0;
+    }
+    function seededShuffle(arr, seed) {
+        var a = arr.slice(), h = seed;
+        for (var i = a.length - 1; i > 0; i--) {
+            h = (Math.imul(h, 1664525) + 1013904223) >>> 0;
+            var j = h % (i + 1), tmp = a[i];
+            a[i] = a[j]; a[j] = tmp;
+        }
+        return a;
+    }
+    function weakness(dayN, w) {
+        var r = S.review[dayN + ':' + w];
+        if (!r || !r.seen) return 1;      // لسه جديدة
+        if (r.box === 0) return 0;        // نسيتها: بتيجي الأول
+        return 1 + r.box;                 // 2، 3، 4... كل ما ثبتت بتتأخر
+    }
+    function drillOrder() {
+        var t = todayStr();
+        var byDay = {};
+        learnedPool().forEach(function (x) {
+            if (!byDay[x.day]) byDay[x.day] = [];
+            byDay[x.day].push({ key: x.day + '|' + x.it.w, score: weakness(x.day, x.it.w) });
+        });
+        var dayNums = Object.keys(byDay).map(Number).sort(function (a, b) { return a - b; });
+        dayNums.forEach(function (dn) {
+            byDay[dn].sort(function (a, b) {
+                if (a.score !== b.score) return a.score - b.score;
+                return (hashStr(a.key + t) % 10000) - (hashStr(b.key + t) % 10000);
+            });
+        });
+        // بالدور: كل يوم قديم بياخد كلمة في أول اللفة، والأضعف بتتقدم
+        var out = [], idx = {}, total = learnedPool().length;
+        dayNums.forEach(function (dn) { idx[dn] = 0; });
+        var guard = 0;
+        while (out.length < total && guard++ < 400) {
+            var added = false;
+            dayNums.forEach(function (dn) {
+                if (idx[dn] < byDay[dn].length) { out.push(byDay[dn][idx[dn]].key); idx[dn]++; added = true; }
+            });
+            if (!added) break;
+        }
+        return out;
+    }
+    function drillToday() {
+        var t = todayStr();
+        if (!S.drill || S.drill.date !== t) {
+            S.drill = { date: t, marks: {}, limit: DRILL_LIMIT };
+            save('drill');
+        }
+        var d = S.drill;
+        if (!d.limit) d.limit = DRILL_LIMIT;
+        if (!d.marks) d.marks = {};
+        d.queue = drillOrder().filter(function (k) { return !d.marks[k]; });
+        return d;
     }
 
     /* ---------- حساب اليوم ---------- */
@@ -154,12 +234,26 @@
         var t = todayState(day);
         var out = '';
         if (!S.started[day.n]) {
-            return '<div class="group"><h2>درس النهاردة</h2>' +
+            return drillBlock() + '<div class="group"><h2>درس النهاردة</h2>' +
                 '<p>' + esc(day.title) + '</p>' +
                 '<p class="hint">' + esc(day.goal) + '</p>' +
                 '<button class="primary" data-act="start" data-d="' + day.n + '">ابدأ</button></div>';
         }
         out += '<div class="group"><p class="panel-label">يوم ' + day.n + '</p><h2>' + esc(day.title) + '</h2><p class="hint">' + esc(day.goal) + '</p></div>';
+
+        /* كارت تذكير بعد ما يخلص اليوم */
+        var allDone = t.flags.every(function (x) { return x; });
+        if (allDone && !S.recap[day.n]) {
+            out += '<div class="group"><div class="panel recap"><p class="panel-label">خلصت يوم ' + day.n + ' كله</p>' +
+                '<p class="panel-title">كلمات النهاردة (' + day.items.length + ')</p>' +
+                '<p class="hint">بص عليهم تاني قبل ما تقفل. دوس "اسمعها" وكررها.</p><div class="words">';
+            day.items.forEach(function (it) {
+                out += '<div class="word"><div class="word-top"><bdi class="en">' + esc(it.w) + '</bdi>' +
+                    '<button class="say" data-act="say" data-t="' + esc(it.w) + '">اسمعها</button></div>' +
+                    '<div class="ar">' + esc(it.ar) + '</div></div>';
+            });
+            out += '</div><button class="small" data-act="recap-done" data-d="' + day.n + '">حفظتها</button></div></div>';
+        }
 
         /* زرار الإرسال */
         var L = steps[day.n];
@@ -266,7 +360,7 @@
             return !r || r.due <= t;
         });
         var card = due[0];
-        var out = '<div class="group"><h2>مراجعة</h2><p class="hint">شوف المعنى، قول الكلمة بصوتك، وبعدين اكشفها.</p>';
+        var out = '<div class="group"><h2>مراجعة</h2><p class="hint">شوف المعنى، قول الكلمة بصوتك، وبعدين اكشفها. بنلف على كل الكلمات اللي خدتها، واللي بتنساها بترجعلك أسرع.</p>';
         if (!pool.length) {
             out += '<div class="callout"><b>لسه مفيش كلام تراجعه</b><p>خلّص أول خطوة في يوم 1، والكلمات هتيجي هنا لوحدها.</p></div>';
         } else if (!card) {
@@ -394,6 +488,76 @@
         return out + '</div></div>';
     }
 
+    function drillBlock() {
+        if (!learnedPool().length) return '';
+        var d = drillToday();
+        var answered = Object.keys(d.marks).length;
+        var total = Math.min(d.limit, answered + d.queue.length);
+        if (!total) return '';
+        var okCount = Object.keys(d.marks).filter(function (k) { return d.marks[k] === 'ok'; }).length;
+        if (answered >= total || !d.queue.length) {
+            var left = d.queue.length;
+            return '<div class="group"><h2>تمرين سريع</h2><div class="callout"><b>خلصت تمرين النهاردة</b>' +
+                '<p>افتكرت ' + okCount + ' من ' + answered + '. الكلمات اللي مش فاكرها بترجعلك أول حاجة بكره.</p>' +
+                (left > 0 ? '<p>فاضل ' + left + ' كلمة من اللي خدتهم.</p>' : '') + '</div>' +
+                '<div class="bar">' + (left > 0 ? '<button class="primary" data-act="drill-more">' + Math.min(DRILL_STEP, left) + ' كلمات كمان</button>' : '') +
+                '<button class="small" data-act="drill-reset">اعمله من الأول</button></div></div>';
+        }
+        var parts = d.queue[0].split('|');
+        var day = dayByN(Number(parts[0]));
+        var it = null;
+        if (day) day.items.forEach(function (x) { if (x.w === parts[1]) it = x; });
+        if (!it) return '';
+        var peek = U.drillPeek === d.i;
+        return '<div class="group"><h2>تمرين سريع (دقيقتين)</h2><div class="panel drill">' +
+            '<p class="panel-label">كلمة ' + (answered + 1) + ' من ' + total + ' · من يوم ' + parts[0] + '</p>' +
+            '<p class="panel-title en">' + esc(it.w) + '</p>' +
+            '<p class="hint">اسمعها، قولها 3 مرات بصوت عالي، وبعدين قول فاكرها ولا لأ.</p>' +
+            '<div class="bar"><button class="primary" data-act="say" data-t="' + esc(it.w) + '">اسمعها</button>' +
+            '<button class="small" data-act="drill-peek" data-i="' + d.i + '">' + (peek ? 'اخفي المعنى' : 'شوف المعنى') + '</button></div>' +
+            (peek ? '<p class="panel-pr">' + esc(it.pr) + '</p><p class="ar">' + esc(it.ar) + '</p><p class="ex">' + esc(it.ex) + '</p>' : '') +
+            '<div class="bar"><button class="small" data-act="drill-mark" data-m="ok">فاكرها</button>' +
+            '<button class="small" data-act="drill-mark" data-m="no">مش فاكرها</button></div>' +
+            '</div></div>';
+    }
+
+    function wordsPage() {
+        var pool = learnedPool();
+        var out = '<div class="group"><h2>كلماتي</h2>';
+        if (!pool.length) {
+            out += '<div class="callout"><b>لسه مفيش كلمات</b><p>أول ما تخلّص خطوة في يوم 1، كل كلمة خدتها هتتجمع هنا بمعناها.</p></div></div>';
+            return out;
+        }
+        out += '<p class="hint">كل الكلمات اللي خدتها (' + pool.length + ' كلمة). دوس "اسمعها" وقولها بصوتك. التمرين والمراجعة بيلفوا على الكل، والأضعف بتيجي الأول.</p>';
+        var byState = { solid: 0, mid: 0, weak: 0, 'new': 0 };
+        allDays.forEach(function (d) {
+            var any = [1, 2, 3, 4].some(function (b) { return S.done[stepKey(d.n, b)]; });
+            if (!any) return;
+            d.items.forEach(function (it) { byState[wordState(d.n, it.w).cls]++; });
+        });
+        out += '<div class="facts"><div class="fact"><span>ثابتة</span><span>' + byState.solid + '</span></div>' +
+            '<div class="fact"><span>بتثبت</span><span>' + byState.mid + '</span></div>' +
+            '<div class="fact"><span>محتاجة مراجعة</span><span>' + byState.weak + '</span></div>' +
+            '<div class="fact"><span>لسه جديدة</span><span>' + byState['new'] + '</span></div></div></div>' + drillBlock();
+        allDays.forEach(function (d) {
+            var any = [1, 2, 3, 4].some(function (b) { return S.done[stepKey(d.n, b)]; });
+            if (!any) return;
+            out += '<div class="group"><h2>يوم ' + d.n + ': ' + esc(d.title) + '</h2><div class="words">';
+            d.items.forEach(function (it) {
+                var st = wordState(d.n, it.w);
+                out += '<div class="word"><div class="word-top">' +
+                    '<bdi class="en">' + esc(it.w) + '</bdi>' +
+                    '<span class="badge ' + st.cls + '">' + st.label + '</span></div>' +
+                    '<div class="pr">' + esc(it.pr) + '</div><div class="ar">' + esc(it.ar) + '</div>' +
+                    '<div class="ex">' + esc(it.ex) + '</div><div class="exar">' + esc(it.exAr) + '</div>' +
+                    '<div class="bar" style="margin-top:8px"><button class="say" data-act="say" data-t="' + esc(it.w) + '">اسمعها</button></div>' +
+                    '</div>';
+            });
+            out += '</div></div>';
+        });
+        return out;
+    }
+
     function planPage() {
         var out = '<div class="group"><h2>خطتك</h2><p class="hint">14 يوم، كل يوم 4 خطوات. خلّص يوم وافتح اللي بعده.</p><div class="rows">';
         allDays.forEach(function (d) {
@@ -422,6 +586,7 @@
         { href: '#/review', label: '🔁 مراجعة' },
         { href: '#/old', label: '🧠 القديم' },
         { href: '#/progress', label: '📊 تقدمي' },
+        { href: '#/words', label: '📚 كلماتي' },
         { href: '#/plan', label: '🗓 الخطة' }
     ];
 
@@ -432,6 +597,7 @@
         if (hash === '/review') body = reviewPage();
         else if (hash === '/old') body = oldPage();
         else if (hash === '/progress') body = progressPage();
+        else if (hash === '/words') body = wordsPage();
         else if (hash === '/plan') body = planPage();
         else { body = lessonPage(); tab = '/'; }
         var nav = TABS.map(function (t) {
@@ -527,6 +693,43 @@
             var r3 = S.mix[k3] || { written: '', mark: '' };
             r3.mark = el.getAttribute('data-m');
             S.mix[k3] = r3; save('mix'); rerender(); return;
+        }
+        if (act === 'drill-peek') {
+            var di = Number(el.getAttribute('data-i'));
+            U.drillPeek = U.drillPeek === di ? -1 : di;
+            rerender(); return;
+        }
+        if (act === 'drill-mark') {
+            var dr = drillToday();
+            if (!dr.queue.length) return;
+            var mk = dr.queue[0];
+            var mp = mk.split('|');
+            dr.marks[mk] = el.getAttribute('data-m');
+            var rk = mp[0] + ':' + mp[1];
+            var prev = S.review[rk] ? S.review[rk].box : 0;
+            var nbox = dr.marks[mk] === 'ok' ? Math.min(prev + 1, INTERVALS.length - 1) : 0;
+            S.review[rk] = { box: nbox, due: dayOffset(INTERVALS[nbox]), seen: (S.review[rk] ? S.review[rk].seen : 0) + 1 };
+            save('review'); save('drill');
+            U.drillPeek = -1;
+            rerender();
+            var nd = drillToday();
+            if (nd.queue.length) speak(nd.queue[0].split('|')[1]);
+            return;
+        }
+        if (act === 'drill-more') {
+            var dm = drillToday();
+            dm.limit = dm.limit + DRILL_STEP;
+            save('drill');
+            rerender();
+            if (dm.queue.length) speak(dm.queue[0].split('|')[1]);
+            return;
+        }
+        if (act === 'drill-reset') {
+            S.drill = { date: todayStr(), marks: {}, limit: DRILL_LIMIT };
+            save('drill'); U.drillPeek = -1; rerender(); return;
+        }
+        if (act === 'recap-done') {
+            S.recap[el.getAttribute('data-d')] = true; save('recap'); rerender(); return;
         }
         if (act === 'copy') {
             var text = reportText(day);
