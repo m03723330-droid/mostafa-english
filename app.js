@@ -79,6 +79,28 @@
         } catch (e) {}
     }
 
+    /* أغنية اليوم: لينك يوتيوب بيتفتح بره التطبيق */
+    function songOf(n) {
+        var s = (window.SONG_LINKS || {})[n];
+        if (!s || !s.u) return null;
+        return s;
+    }
+    function reviewSongOf(k) {
+        var s = (window.SONG_REVIEW || {})[k];
+        if (!s || !s.u) return null;
+        return s;
+    }
+    /* كارت الأغنية: سطر يدور على إيه، اسم الأغنية، زرار يوتيوب، وسطر تنبيه تحته */
+    function songCard(title, sg, note) {
+        if (!sg || !sg.u) return '';
+        return '<div class="group"><h2>' + esc(title) + '</h2>' +
+            (sg.h ? '<p class="hint">' + esc(sg.h) + '</p>' : '') +
+            '<div class="callout"><b><bdi dir="ltr">' + esc(sg.t || 'أغنية') + '</bdi></b>' +
+            '<div class="bar"><a class="link" href="' + esc(sg.u) + '" target="_blank" rel="noopener noreferrer">' +
+            '<button class="primary">شغّل الأغنية على يوتيوب</button></a></div></div>' +
+            '<p class="hint">' + esc(note) + '</p></div>';
+    }
+
     /* زرين لكل جملة: عادي (سرعة أمريكية طبيعية) وبطيء (واضح حرف حرف) */
     function addSpeedButtons() {
         var btns = document.querySelectorAll('#app button[data-act="say"]');
@@ -439,6 +461,8 @@
             '<button class="small' + (cshown >= cps.length ? ' sel' : '') + '">' + (cshown >= cps.length ? 'خلصتها ✓' : cshown + ' من ' + cps.length) + '</button></div>' +
             '<p class="block-what">التطبيق يسأل بالإنجليزي، وانت تجاوب بصوت عالي، وتسمع الرد عادي وبطيء. كله من كلمات النهاردة.</p>' +
             '<a class="link" href="#/chat"><button class="small">افتح الدردشة</button></a></div></div>';
+
+        out += songCard('أغنية اليوم', songOf(day.n), 'الأغنية دي فيها بعض كلمات النهاردة، مش كلها.');
 
         /* الكلمات */
         out += '<div class="group"><h2>كلمات النهاردة</h2>' +
@@ -815,6 +839,7 @@
                 '<p class="panel-label">من يوم ' + w.day + '</p></div>';
         });
         out += '</div></div>';
+        out += songCard('أغنية المراجعة', reviewSongOf(m.k), 'الأغنية دي فيها بعض كلمات الأيام دي، مش كلها.');
         out += '<div class="group"><h2>فيديو المراجعة</h2><div class="callout"><b>لسه مش جاهز</b><p>فيديو قصير لاتنين بيتكلموا بكلمات الأيام ' + m.start + ' - ' + m.end + ' بس. هيتحط هنا أول ما يطلع.</p>' +
             '<div class="bar"><button class="small" disabled>افتح الفيديو</button></div></div></div>';
         out += '<div class="group"><div class="bar"><button class="primary' + (done ? ' sel' : '') + '" data-act="mile-done" data-k="' + m.k + '">' + (done ? 'خلصت المراجعة ✓' : 'خلصت المراجعة') + '</button></div>' +
