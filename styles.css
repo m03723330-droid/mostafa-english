@@ -91,6 +91,7 @@ textarea {
     font: inherit; font-size: 15px; line-height: 26px; resize: vertical; direction: ltr; unicode-bidi: isolate;
 }
 textarea.sm { min-height: 52px; }
+textarea.big { min-height: 150px; font-size: 16px; line-height: 1.8; }
 textarea:focus { outline: 2px solid var(--teal); outline-offset: 1px; }
 textarea::placeholder { color: var(--ink4); }
 .agent { padding: 14px; display: grid; gap: 10px; justify-items: start; margin: 10px 0; }
@@ -178,3 +179,52 @@ input.ans::placeholder { color: var(--ink4); font-size: 13px; }
 .say-it { margin: 10px 0 2px; font-size: 15px; color: var(--ink2); }
 .say-it .en { font-size: 16px; }
 .day-of { color: #22e6ff; font-size: 13px; font-weight: 800; letter-spacing: .4px; }
+
+/* هوية اليوم: هيدر + بلوكات ملوّنة */
+.hero { background: radial-gradient(120% 120% at 100% 0%, rgba(34,230,255,.16), rgba(8,16,32,.2) 60%); border: 1px solid rgba(34,230,255,.22); border-radius: 20px; padding: 16px; }
+.hero-top { display: flex; align-items: center; gap: 14px; }
+.avatar { flex: 0 0 auto; width: 58px; height: 58px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 24px; font-weight: 800; color: #04060f; background: linear-gradient(180deg, #22e6ff, #0ea5e9);
+  box-shadow: 0 0 0 2px rgba(34,230,255,.35), 0 0 26px rgba(34,230,255,.45); }
+.hero-txt { min-width: 0; }
+.hero .day-of { color: #22e6ff; font-size: 14px; font-weight: 800; letter-spacing: .4px; margin: 0 0 2px; }
+.hero h2 { margin: 0; font-size: 20px; }
+.hero .hint { margin: 4px 0 0; }
+.pbar { margin: 14px 0 8px; height: 10px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; }
+.pbar span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #22e6ff, #7cf7d0); box-shadow: 0 0 16px rgba(34,230,255,.55); }
+.hero-note { margin: 0; color: var(--ink2); font-size: 12.5px; }
+.chip { display: inline-block; font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 999px; color: #04060f; background: #22e6ff; margin-inline-start: 8px; vertical-align: middle; }
+.blk { border-inline-start: 3px solid rgba(34,230,255,.45); padding-inline-start: 12px; border-radius: 6px; }
+.blk.b1 { border-color: #22e6ff; }
+.blk.b2 { border-color: #ffc857; }
+.blk.b3 { border-color: #a78bfa; }
+.blk.b4 { border-color: #34d399; }
+.blk.b1 .step-num { color: #22e6ff; background: rgba(34,230,255,.14); border-color: rgba(34,230,255,.45); }
+.blk.b2 .step-num { color: #ffc857; background: rgba(255,200,87,.14); border-color: rgba(255,200,87,.45); }
+.blk.b3 .step-num { color: #a78bfa; background: rgba(167,139,250,.16); border-color: rgba(167,139,250,.45); }
+.blk.b4 .step-num { color: #34d399; background: rgba(52,211,153,.16); border-color: rgba(52,211,153,.45); }
+.blk.b2 .chip { background: #ffc857; }
+.blk.b3 .chip { background: #a78bfa; }
+.blk.b4 .chip { background: #34d399; }
+.row-day { cursor: pointer; }
+.row-day.now { background: rgba(34,230,255,.06); border-radius: 10px; }
+.row-day.done .num { color: #34d399; }
+.row-day.done .name { color: var(--ink2); }
+.callout.ok { border-color: rgba(52,211,153,.45); background: rgba(52,211,153,.1); }
+
+/* قائمة الكلمات: ورقة مذاكرة */
+.vlist { list-style: none; padding: 0; margin: 10px 0 6px; }
+.vrow { display: flex; gap: 10px; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+.vrow:last-child { border-bottom: 0; }
+.vn { flex: 0 0 auto; min-width: 18px; color: #22e6ff; font-weight: 800; font-size: 13px; padding-top: 5px; }
+.vbody { flex: 1; min-width: 0; }
+.vtop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ven { font-size: 19px; font-weight: 800; direction: ltr; unicode-bidi: isolate; color: #fff; }
+.vbtns { display: flex; gap: 6px; flex: 0 0 auto; }
+.var { font-size: 14.5px; color: #dff2ff; margin-top: 1px; }
+.vpr { font-size: 12px; color: var(--ink4); margin-top: 1px; }
+.vex { font-size: 13.5px; color: #cfeaff; margin-top: 6px; direction: ltr; unicode-bidi: isolate; text-align: right; }
+.vexar { font-size: 12.5px; color: var(--ink2); margin-top: 1px; }
+button.mini { min-height: 30px; padding: 4px 10px; font-size: 12px; }
+.vword { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.chip.warn { background: #ffc857; }
