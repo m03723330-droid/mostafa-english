@@ -1,0 +1,598 @@
+/* إنجليزي من الصفر — نسخة تتثبت (PWA) */
+(function () {
+    'use strict';
+
+    var D = window.DATA;
+    var allDays = D.days, steps = D.steps, blocks = D.blocks, stages = D.stages, sources = D.sources;
+
+    /* ---------- أدوات ---------- */
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+    var LATIN = /([A-Za-z][A-Za-z0-9 ,.:;'’!?()\/&-]*)/g;
+    function mix(text) {
+        return String(text).split(LATIN).map(function (p) {
+            if (!/[A-Za-z]/.test(p)) return esc(p);
+            var lead = (p.match(/^\s*/) || [''])[0];
+            var trail = (p.match(/\s*$/) || [''])[0];
+            return esc(lead) + '<bdi dir="ltr">' + esc(p.trim()) + '</bdi>' + esc(trail);
+        }).join('');
+    }
+    function pad(n) { return String(n).padStart(2, '0'); }
+    function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+    function todayStr() { return iso(new Date()); }
+    function dayOffset(n) { var d = new Date(); d.setDate(d.getDate() + n); return iso(d); }
+    function speak(text) {
+        try {
+            var synth = window.speechSynthesis;
+            if (!synth) return;
+            synth.cancel();
+            var u = new SpeechSynthesisUtterance(text);
+            u.lang = 'en-US';
+            u.rate = 0.85;
+            synth.speak(u);
+        } catch (e) { /* مفيش صوت: النطق العربي مكتوب تحت الكلمة */ }
+    }
+
+    /* ---------- تخزين ---------- */
+    var K = {
+        done: 'en.done.v1', current: 'en.current.v1', notes: 'en.notes.v1', quiz: 'en.quiz.v1',
+        review: 'en.review.v2', video: 'en.video.v1', streak: 'en.streak.v1',
+        recall: 'en.oldrecall.v1', mix: 'en.mix.v1', started: 'en.started.v1'
+    };
+    function read(k, def) {
+        try { var v = localStorage.getItem(k); return v == null ? def : JSON.parse(v); } catch (e) { return def; }
+    }
+    function write(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+    var S = {
+        done: read(K.done, {}), current: read(K.current, 1), notes: read(K.notes, {}),
+        quiz: read(K.quiz, {}), review: read(K.review, {}), video: read(K.video, {}),
+        streak: read(K.streak, { count: 0, last: '' }), recall: read(K.recall, {}),
+        mix: read(K.mix, {}), started: read(K.started, {})
+    };
+    function save(name) { write(K[name], S[name]); }
+
+    var U = { dlg: {}, oldReveal: false, mixReveal: {}, revReveal: false, msg: '' };
+
+    /* ---------- قواعد المراجعة ---------- */
+    var INTERVALS = [1, 3, 7, 14, 30];
+    var OLD_GAP = 5;
+    var MARKS = [
+        { value: 'good', label: 'فاكر كويس' },
+        { value: 'some', label: 'فاكر شوية' },
+        { value: 'none', label: 'مش فاكر' }
+    ];
+    function oldTarget(n) { return n - OLD_GAP >= 1 ? n - OLD_GAP : 0; }
+    function mixDaysFor(n) { return [n - 3, n - 5, n - 7].filter(function (d) { return d >= 1; }).slice(0, 3); }
+    function markLabel(m) {
+        return m === 'good' ? 'كويس' : m === 'some' ? 'شوية' : m === 'none' ? 'مش فاكر' : 'لسه مقاسش';
+    }
+    function stepKey(n, b) { return 'd' + n + '-b' + b; }
+    function dayByN(n) { for (var i = 0; i < allDays.length; i++) if (allDays[i].n === n) return allDays[i]; return null; }
+
+    /* ---------- الاختبار ---------- */
+    function quizFor(day) {
+        var items = day.items, out = [];
+        [0, 2, 4].forEach(function (idx, n) {
+            var it = items[idx % items.length];
+            var others = [items[(idx + 1) % items.length], items[(idx + 3) % items.length]].map(function (o) { return o.ar; });
+            var pos = n % 3;
+            var options = others.slice();
+            options.splice(pos, 0, it.ar);
+            out.push({ text: 'إيه معنى ' + it.w + '؟', options: options, answer: pos, why: it.w + ' = ' + it.ar });
+        });
+        var cloze = items.filter(function (it) {
+            return it.ex.indexOf(it.w) >= 0 && it.w.indexOf('…') < 0 && it.w.split(' ').length < 4;
+        })[0];
+        if (cloze) {
+            var wrong = items.filter(function (it) { return it.w !== cloze.w; }).slice(0, 2).map(function (it) { return it.w; });
+            out.push({
+                text: 'كمّل: ' + cloze.ex.split(cloze.w).join('____'),
+                options: [cloze.w].concat(wrong), answer: 0, why: 'الجملة الصح: ' + cloze.ex
+            });
+        }
+        return out;
+    }
+
+    /* ---------- حساب اليوم ---------- */
+    function todayState(day) {
+        var qs = quizFor(day);
+        var qRight = qs.filter(function (q, i) { return S.quiz[day.n + '-' + i] === q.answer; }).length;
+        var known = [], forgot = [];
+        day.items.forEach(function (it) {
+            var r = S.review[day.n + ':' + it.w];
+            if (r && r.seen > 0) { if (r.box > 0) known.push(it.w); else forgot.push(it.w); }
+        });
+        var flags = [1, 2, 3, 4].map(function (b) { return !!S.done[stepKey(day.n, b)]; });
+        var nDone = flags.filter(Boolean).length;
+        var oldNum = oldTarget(day.n);
+        var oldRec = oldNum ? S.recall[todayStr() + '|' + oldNum] : null;
+        var mixToday = Object.keys(S.mix).filter(function (k) { return k.indexOf(todayStr() + '|') === 0; }).map(function (k) {
+            var parts = k.split('|');
+            return { day: Number(parts[1]), word: parts[2], written: S.mix[k].written, mark: S.mix[k].mark || '' };
+        });
+        return {
+            qs: qs, qRight: qRight, known: known, forgot: forgot, flags: flags, nDone: nDone,
+            oldNum: oldNum, oldRec: oldRec, mixToday: mixToday
+        };
+    }
+
+    function reportText(day) {
+        var t = todayState(day);
+        var names = ['اسمع', 'اتكلم', 'اكتب', 'اتفرج'];
+        var stepsLine = names.map(function (n, i) { return n + (t.flags[i] ? ' ✓' : ' ✗'); }).join(' / ');
+        var L = [];
+        L.push('تقدمي في إنجليزي من الصفر');
+        L.push('التاريخ: ' + todayStr());
+        L.push('اليوم ' + day.n + ': ' + day.title);
+        L.push('الخطوات: ' + stepsLine + ' (' + t.nDone + ' من 4)');
+        L.push('الاختبار: ' + t.qRight + ' من ' + t.qs.length);
+        L.push('مراجعة الكلمات: عرفتها (' + t.known.length + '): ' + (t.known.join(', ') || '—'));
+        L.push('مش فاكرها (' + t.forgot.length + '): ' + (t.forgot.join(', ') || '—'));
+        if (t.oldNum) {
+            L.push('مراجعة القديم: يوم ' + t.oldNum + ' — تقييمي: ' + markLabel(t.oldRec && t.oldRec.mark));
+            if (t.oldRec && t.oldRec.written) L.push('اللي كتبته: ' + t.oldRec.written);
+        } else {
+            L.push('مراجعة القديم: لسه مفيش (بتيجي بعد يوم 5)');
+        }
+        if (t.mixToday.length) {
+            L.push('الخلطة:');
+            t.mixToday.forEach(function (m) {
+                L.push('  يوم ' + m.day + ' — ' + m.word + ' — كتبت: ' + (m.written || '—') + ' — ' + (m.mark === 'ok' ? 'عرفتها' : m.mark === 'no' ? 'مش فاكرها' : 'لسه مقاسش'));
+            });
+        }
+        L.push('الجمل اللي كتبتها: ' + (S.notes[day.n] || '—'));
+        L.push('شوفت فيديو النهاردة؟ ' + (S.video[day.n] === 'yes' ? 'شوفته' : S.video[day.n] === 'no' ? 'لسه' : 'مقلش'));
+        return L.join('\n');
+    }
+
+    /* ---------- صفحات ---------- */
+    function lessonPage() {
+        var day = dayByN(S.current) || allDays[0];
+        var t = todayState(day);
+        var out = '';
+        if (!S.started[day.n]) {
+            return '<div class="group"><h2>درس النهاردة</h2>' +
+                '<p>' + esc(day.title) + '</p>' +
+                '<p class="hint">' + esc(day.goal) + '</p>' +
+                '<button class="primary" data-act="start" data-d="' + day.n + '">ابدأ</button></div>';
+        }
+        out += '<div class="group"><p class="panel-label">يوم ' + day.n + '</p><h2>' + esc(day.title) + '</h2><p class="hint">' + esc(day.goal) + '</p></div>';
+
+        /* زرار الإرسال */
+        var L = steps[day.n];
+        out += '<div class="agent">' +
+            '<p class="agent-title">خلصت النهاردة؟</p>' +
+            '<p class="hint">خطوات ' + t.nDone + ' من 4 · اختبار ' + t.qRight + ' من ' + t.qs.length +
+            ' · مراجعة: ' + t.known.length + ' عرفتها و' + t.forgot.length + ' مش فاكرها' +
+            ' · قديم: ' + (t.oldNum ? 'يوم ' + t.oldNum + ' ' + markLabel(t.oldRec && t.oldRec.mark) : 'لسه') + '</p>' +
+            '<div class="bar"><button class="primary" data-act="send">ابعت تقدمي للمدرس</button>' +
+            '<button class="small" data-act="copy">انسخ التقرير</button></div>' +
+            '<p class="sent">' + esc(U.msg) + '</p>' +
+            '<p class="hint">التطبيق مش بيتكلم مع المدرس لوحده. الزرار بيفتح الواتساب أو ينسخ التقرير، وانت تبعتعه. وابعت فويس بجمل النهاردة عشان أصحح نطقك.</p>' +
+            '</div>';
+
+        /* الخطوات */
+        var labels = ['اسمع', 'اتكلم', 'اكتب', 'اتفرج'];
+        var mins = [20, 15, 15, 20];
+        var extra = [L.listen.text, day.speak, day.write, L.watch.text];
+        var urls = [L.listen.url, '', '', L.watch.url];
+        out += '<div class="group"><h2>4 خطوات</h2><div class="blocks">';
+        labels.forEach(function (label, i) {
+            var k = stepKey(day.n, i + 1);
+            var on = !!S.done[k];
+            out += '<div class="block"><div class="block-head"><span class="block-name">' + label + ' · ' + mins[i] + ' دقيقة</span>' +
+                '<button class="small' + (on ? ' sel' : '') + '" data-act="step" data-k="' + k + '">' + (on ? 'خلص ✓' : 'خلصته') + '</button></div>' +
+                '<p class="block-what">' + mix(extra[i]) + '</p>' +
+                (urls[i] ? '<a class="link" href="' + esc(urls[i]) + '" target="_blank" rel="noopener"><button class="small">افتح الفيديو</button></a>' : '') +
+                '</div>';
+        });
+        out += '</div></div>';
+
+        /* الكلمات */
+        out += '<div class="group"><h2>كلمات النهاردة</h2>' +
+            '<button class="small" data-act="say" data-t="' + esc(day.items.map(function (i) { return i.w; }).join('. ')) + '">اسمعهم كلهم</button>' +
+            '<div class="words">';
+        day.items.forEach(function (it) {
+            out += '<div class="word"><div class="word-top"><bdi class="en">' + esc(it.w) + '</bdi>' +
+                '<button class="say" data-act="say" data-t="' + esc(it.w) + '">اسمعها</button></div>' +
+                '<div class="pr">' + esc(it.pr) + '</div><div class="ar">' + esc(it.ar) + '</div>' +
+                '<div class="ex">' + esc(it.ex) + '</div><div class="exar">' + esc(it.exAr) + '</div></div>';
+        });
+        out += '</div></div>';
+
+        /* الحوار */
+        out += '<div class="group"><h2>حوار قصير</h2><p class="hint">قول ردك بصوتك الأول، وبعدين شوف الرد.</p>';
+        day.dialog.forEach(function (l, i) {
+            var open = !!U.dlg[day.n + '-' + i];
+            out += '<div class="line"><p class="q">' + esc(l.q) + '</p><p class="qar">' + esc(l.qAr) + '</p>' +
+                '<div class="line-foot"><button class="small" data-act="dlg" data-i="' + day.n + '-' + i + '">' + (open ? 'اخفي' : 'شوف الرد') + '</button>' +
+                '<button class="say" data-act="say" data-t="' + esc(l.q) + '">اسمع</button></div>' +
+                (open ? '<div class="answer"><p>' + esc(l.a) + '</p><p class="qar">' + esc(l.aAr) + '</p></div>' : '') + '</div>';
+        });
+        out += '</div>';
+
+        /* الاختبار */
+        out += '<div class="group"><h2>اختبار صغير</h2><p class="hint">اضغط على الاختيار وهتعرف صح ولا غلط.</p>';
+        t.qs.forEach(function (q, i) {
+            var k = day.n + '-' + i;
+            var picked = S.quiz[k];
+            out += '<div class="quiz"><p class="quiz-q">' + esc(q.text) + '</p><div class="opts">';
+            q.options.forEach(function (opt, oi) {
+                var cls = 'opt';
+                if (picked === oi) cls += (oi === q.answer ? ' ok' : ' no');
+                out += '<button class="' + cls + '" data-act="qopt" data-k="' + k + '" data-o="' + oi + '">' + esc(opt) + '</button>';
+            });
+            out += '</div>';
+            if (picked !== undefined) {
+                out += picked === q.answer
+                    ? '<p class="ok-txt">صح</p>'
+                    : '<p class="no-txt">' + mix('لأ. ' + q.why) + '</p>';
+            }
+            out += '</div>';
+        });
+        out += '<p class="score">صح ' + t.qRight + ' من ' + t.qs.length + '.</p></div>';
+
+        /* الكتابة */
+        out += '<div class="group"><h2>اكتب</h2><p class="hint">' + mix(day.write) + '</p>' +
+            '<textarea data-w="notes" data-d="' + day.n + '" placeholder="Write here...">' + esc(S.notes[day.n] || '') + '</textarea></div>';
+
+        /* الفيديو */
+        out += '<div class="group"><h2>قبل ما تبعت</h2><p class="hint">شوفت فيديو النهاردة؟</p><div class="bar">' +
+            '<button class="small' + (S.video[day.n] === 'yes' ? ' sel' : '') + '" data-act="vid" data-d="' + day.n + '" data-v="yes">شوفته</button>' +
+            '<button class="small' + (S.video[day.n] === 'no' ? ' sel' : '') + '" data-act="vid" data-d="' + day.n + '" data-v="no">لسه</button></div>' +
+            '<p class="hint">التطبيق مش شايف انت فتحت الفيديو ولا لأ، فقوللي بنفسك.</p></div>';
+
+        /* اختيار اليوم */
+        out += '<div class="group"><h2>يوم تاني</h2><div class="days">';
+        allDays.forEach(function (d) {
+            out += '<button class="small' + (d.n === day.n ? ' sel' : '') + '" data-act="day" data-d="' + d.n + '">يوم ' + d.n + '</button>';
+        });
+        out += '</div></div>';
+        return out;
+    }
+
+    function reviewPage() {
+        var t = todayStr();
+        var pool = [];
+        allDays.forEach(function (d) {
+            var any = [1, 2, 3, 4].some(function (b) { return S.done[stepKey(d.n, b)]; });
+            if (any) d.items.forEach(function (it) { pool.push({ day: d.n, it: it }); });
+        });
+        var due = pool.filter(function (x) {
+            var r = S.review[x.day + ':' + x.it.w];
+            return !r || r.due <= t;
+        });
+        var card = due[0];
+        var out = '<div class="group"><h2>مراجعة</h2><p class="hint">شوف المعنى، قول الكلمة بصوتك، وبعدين اكشفها.</p>';
+        if (!pool.length) {
+            out += '<div class="callout"><b>لسه مفيش كلام تراجعه</b><p>خلّص أول خطوة في يوم 1، والكلمات هتيجي هنا لوحدها.</p></div>';
+        } else if (!card) {
+            out += '<div class="callout"><b>خلصت مراجعة النهاردة</b><p>كل حاجة اتراجعت. هرجعلك اللي محتاج مراجعة بكره.</p></div>';
+        } else {
+            out += '<div class="panel"><p class="panel-label">من يوم ' + card.day + '</p>' +
+                '<p class="panel-title">' + esc(card.it.ar) + '</p>' +
+                '<p class="panel-pr">' + esc(card.it.pr) + '</p>';
+            if (!U.revReveal) {
+                out += '<button class="primary" data-act="rev-reveal">شوف الكلمة</button>';
+            } else {
+                out += '<p class="en">' + esc(card.it.w) + '</p><p class="ex">' + esc(card.it.ex) + '</p>' +
+                    '<div class="actions"><button class="say" data-act="say" data-t="' + esc(card.it.w) + '">اسمعها</button>' +
+                    '<button class="primary" data-act="rev-grade" data-ok="1">عرفتها</button>' +
+                    '<button data-act="rev-grade" data-ok="0">مش فاكرها</button></div>';
+            }
+            out += '<p class="hint">فاضل ' + due.length + '.</p></div>';
+        }
+        return out + '</div>';
+    }
+
+    function oldPage() {
+        var current = S.current;
+        var target = oldTarget(current);
+        var t = todayStr();
+        var out = '<div class="group"><h2>مراجعة القديم</h2>' +
+            '<p class="hint">كل كام يوم بترجع لدرس قديم. اكتب اللي فاكره الأول من غير ما تبص، وبعدين شوف الإجابة وقيس نفسك.</p>' +
+            '<div class="facts"><div class="fact"><span>انت في</span><span>يوم ' + current + '</span></div>' +
+            '<div class="fact"><span>بترجع</span><span>' + (target ? 'ليوم ' + target : 'لسه مفيش') + '</span></div></div>';
+        if (!target) {
+            out += '<div class="callout"><b>لسه بدري</b><p>أول مراجعة قديمة بتيجي بعد يوم 5: يوم 6 بترجع ليوم 1، ويوم 7 ليوم 2، وهكذا كل يوم بترجع 5 أيام لورا.</p></div>';
+        }
+        out += '</div>';
+
+        if (target) {
+            var day = dayByN(target);
+            var k = t + '|' + target;
+            var rec = S.recall[k] || { written: '', mark: '' };
+            out += '<div class="group"><h2>النهاردة القديم</h2><div class="panel">' +
+                '<p class="panel-label">ارجع ليوم ' + target + '</p>' +
+                '<p class="panel-title">' + esc(day.title) + '</p>' +
+                '<p class="hint">اكتب اللي فاكره من غير ما تبص: الكلمات، والجملة، والحوار. وبعد كده شوف الإجابة.</p>' +
+                '<textarea data-w="recall" data-k="' + esc(k) + '" placeholder="Write what you remember...">' + esc(rec.written) + '</textarea>';
+            if (!U.oldReveal) {
+                out += '<button class="primary" data-act="old-reveal"' + (rec.written.trim() ? '' : ' disabled') + '>وريني الإجابة</button>';
+            } else {
+                out += '<p class="hint">كلمات يوم ' + target + ':</p><div class="words">';
+                day.items.forEach(function (it) {
+                    out += '<div class="word"><div class="word-top"><bdi class="en">' + esc(it.w) + '</bdi>' +
+                        '<button class="say" data-act="say" data-t="' + esc(it.w) + '">اسمعها</button></div>' +
+                        '<div class="pr">' + esc(it.pr) + '</div><div class="ar">' + esc(it.ar) + '</div>' +
+                        '<div class="ex">' + esc(it.ex) + '</div><div class="exar">' + esc(it.exAr) + '</div></div>';
+                });
+                out += '</div><p class="hint">الحوار:</p>';
+                day.dialog.forEach(function (l) {
+                    out += '<div class="line"><p class="q">' + esc(l.q) + '</p><p class="qar">' + esc(l.qAr) + '</p>' +
+                        '<p class="ex">' + esc(l.a) + '</p><p class="exar">' + esc(l.aAr) + '</p></div>';
+                });
+                out += '<p class="hint">قيس نفسك بصراحة:</p><div class="bar">';
+                MARKS.forEach(function (m) {
+                    out += '<button class="small' + (rec.mark === m.value ? ' sel' : '') + '" data-act="old-mark" data-k="' + esc(k) + '" data-m="' + m.value + '">' + m.label + '</button>';
+                });
+                out += '</div>';
+            }
+            out += '</div></div>';
+        }
+
+        var days = mixDaysFor(current);
+        if (days.length) {
+            out += '<div class="group"><h2>خلطة من أيام قديمة</h2><p class="hint">كلمات من أيام مختلفة، عشان القديم ميفلتش.</p>';
+            days.forEach(function (dn) {
+                var d = dayByN(dn);
+                var it = d.items[(current + dn) % d.items.length];
+                var mk = t + '|' + dn + '|' + it.w;
+                var row = S.mix[mk] || { written: '', mark: '' };
+                var open = !!U.mixReveal[dn];
+                out += '<div class="panel mix"><p class="panel-label">من يوم ' + dn + '</p>' +
+                    '<p class="panel-title">' + esc(it.ar) + '</p>' +
+                    '<p class="hint">اكتبها بالإنجليزي من غير ما تبص.</p>' +
+                    '<textarea class="sm" data-w="mix" data-k="' + esc(mk) + '" placeholder="English word...">' + esc(row.written) + '</textarea>';
+                if (!open) {
+                    out += '<button class="small" data-act="mix-reveal" data-i="' + dn + '"' + (row.written.trim() ? '' : ' disabled') + '>شوف الإجابة</button>';
+                } else {
+                    out += '<p class="en">' + esc(it.w) + '</p><p class="pr">' + esc(it.pr) + '</p><p class="ex">' + esc(it.ex) + '</p>' +
+                        '<div class="actions"><button class="say" data-act="say" data-t="' + esc(it.w) + '">اسمعها</button>' +
+                        '<button class="small' + (row.mark === 'ok' ? ' sel' : '') + '" data-act="mix-mark" data-k="' + esc(mk) + '" data-m="ok">عرفتها</button>' +
+                        '<button class="small' + (row.mark === 'no' ? ' sel' : '') + '" data-act="mix-mark" data-k="' + esc(mk) + '" data-m="no">مش فاكرها</button></div>';
+                }
+                out += '</div>';
+            });
+            out += '</div>';
+        }
+
+        out += '<div class="group"><h2>إزاي بتمشي</h2><div class="rows">';
+        [6, 7, 8, 9, 10, 11, 12, 13, 14].forEach(function (n) {
+            out += '<div class="row"><span class="num">' + n + '</span><span class="name">يوم ' + n + '</span>' +
+                '<span class="detail">بتراجع يوم ' + (n - OLD_GAP) + '</span></div>';
+        });
+        return out + '</div></div>';
+    }
+
+    function progressPage() {
+        var finished = allDays.filter(function (d) {
+            return [1, 2, 3, 4].every(function (b) { return S.done[stepKey(d.n, b)]; });
+        });
+        var words = finished.reduce(function (n, d) { return n + d.items.length; }, 0);
+        var right = Object.keys(S.quiz).filter(function (k) {
+            var parts = k.split('-');
+            var d = dayByN(Number(parts[0]));
+            if (!d) return false;
+            var q = quizFor(d)[Number(parts[1])];
+            return q && S.quiz[k] === q.answer;
+        }).length;
+        var out = '<div class="group"><h2>تقدمي</h2><div class="facts">' +
+            '<div class="fact"><span>أيام خلصتها</span><span>' + finished.length + ' من ' + allDays.length + '</span></div>' +
+            '<div class="fact"><span>كلمات عدت عليك</span><span>' + words + '</span></div>' +
+            '<div class="fact"><span>إجابات صح</span><span>' + right + '</span></div>' +
+            '<div class="fact"><span>أيام متتالية</span><span>' + S.streak.count + '</span></div>' +
+            '</div></div><div class="group"><h2>يوم بيوم</h2><div class="rows">';
+        allDays.forEach(function (d) {
+            var c = [1, 2, 3, 4].filter(function (b) { return S.done[stepKey(d.n, b)]; }).length;
+            out += '<div class="row"><span class="num">' + d.n + '</span><span class="name">' + esc(d.title) + '</span>' +
+                '<span class="detail">' + c + ' من 4</span></div>';
+        });
+        return out + '</div></div>';
+    }
+
+    function planPage() {
+        var out = '<div class="group"><h2>خطتك</h2><p class="hint">14 يوم، كل يوم 4 خطوات. خلّص يوم وافتح اللي بعده.</p><div class="rows">';
+        allDays.forEach(function (d) {
+            out += '<div class="row"><span class="num">' + d.n + '</span><span class="name">' + esc(d.title) + '</span>' +
+                '<span class="detail">' + esc(d.goal) + '</span></div>';
+        });
+        out += '</div><div class="callout"><b>الأيام الجديدة</b><p>بعد اليوم 14 بتضاف أيام على نفس التطبيق، وتقدمك بيفضل زي ما هو.</p></div></div>';
+        out += '<div class="group"><h2>الوقت</h2><p class="hint">ساعة تقريبًا في اليوم. لو يومك زحمة اعمل نص كل خطوة.</p><div class="rows">';
+        stages.forEach(function (s) {
+            out += '<div class="row"><span class="name">' + esc(s.level) + '</span><span class="detail">' + esc(s.can) + '</span>' +
+                '<span class="detail">' + esc(s.when) + '</span></div>';
+        });
+        out += '</div><div class="callout"><b>الحسبة بصراحة</b><p>' +
+            esc('الساعات من جدول Cambridge، محسوبة على ساعة ونص في اليوم مع أيام الغياب. لو التزمت: محادثة حقيقية في 9 لـ 11 شهر، وإتقان في سنتين لسنتين ونص.') +
+            '</p></div></div>';
+        out += '<div class="group"><h2>المصادر</h2><p class="hint">اتعلم زي ما بتتعلم أي لغة: اسمع وافهم الأول (Krashen)، وكرر على فترات (Kim 2022).</p>';
+        sources.forEach(function (s) {
+            out += '<p><a class="link" href="' + esc(s.href) + '" target="_blank" rel="noopener">' + esc(s.label) + '</a> — ' + esc(s.what) + '</p>';
+        });
+        return out + '</div>';
+    }
+
+    /* ---------- الرسم ---------- */
+    var TABS = [
+        { href: '#/', label: '📖 الدرس' },
+        { href: '#/review', label: '🔁 مراجعة' },
+        { href: '#/old', label: '🧠 القديم' },
+        { href: '#/progress', label: '📊 تقدمي' },
+        { href: '#/plan', label: '🗓 الخطة' }
+    ];
+
+    function render() {
+        var hash = (location.hash || '#/').replace(/^#/, '');
+        if (hash === '') hash = '/';
+        var body, tab = hash;
+        if (hash === '/review') body = reviewPage();
+        else if (hash === '/old') body = oldPage();
+        else if (hash === '/progress') body = progressPage();
+        else if (hash === '/plan') body = planPage();
+        else { body = lessonPage(); tab = '/'; }
+        var nav = TABS.map(function (t) {
+            return '<a href="' + t.href + '" class="' + (t.href === '#' + tab ? 'on' : '') + '">' + t.label + '</a>';
+        }).join('');
+        document.getElementById('app').innerHTML =
+            '<div class="card"><div class="wrap">' +
+            '<h1>إنجليزي من الصفر</h1>' +
+            '<p class="intro">4 خطوات في اليوم: اسمع، اتكلم، اكتب، اتفرج. ابدأ وامشي واحدة واحدة.</p>' +
+            '<nav class="tabs">' + nav + '</nav>' +
+            body +
+            '<footer>التطبيق مش بديل عن الكلام مع ناس حقيقية.</footer>' +
+            '</div></div>';
+    }
+
+    /* ---------- الأحداث ---------- */
+    function rerender() { render(); }
+
+    document.addEventListener('click', function (e) {
+        var el = e.target.closest('[data-act]');
+        if (!el) return;
+        var act = el.getAttribute('data-act');
+        var day = dayByN(S.current) || allDays[0];
+        U.msg = '';
+
+        if (act === 'start') {
+            S.started[el.getAttribute('data-d')] = true; save('started'); rerender(); return;
+        }
+        if (act === 'step') {
+            var k = el.getAttribute('data-k');
+            S.done[k] = !S.done[k]; save('done');
+            if (S.done[k]) {
+                var t = todayStr();
+                if (S.streak.last !== t) {
+                    S.streak = { count: S.streak.last === dayOffset(-1) ? S.streak.count + 1 : 1, last: t };
+                    save('streak');
+                }
+            }
+            rerender(); return;
+        }
+        if (act === 'say') { speak(el.getAttribute('data-t')); return; }
+        if (act === 'dlg') {
+            var i = el.getAttribute('data-i');
+            U.dlg[i] = !U.dlg[i]; rerender(); return;
+        }
+        if (act === 'qopt') {
+            S.quiz[el.getAttribute('data-k')] = Number(el.getAttribute('data-o'));
+            save('quiz'); rerender(); return;
+        }
+        if (act === 'vid') {
+            S.video[el.getAttribute('data-d')] = el.getAttribute('data-v');
+            save('video'); rerender(); return;
+        }
+        if (act === 'day') {
+            S.current = Number(el.getAttribute('data-d')); save('current');
+            U.dlg = {}; U.oldReveal = false; U.mixReveal = {};
+            if (location.hash && location.hash !== '#/' && location.hash !== '') location.hash = '#/';
+            rerender(); return;
+        }
+        if (act === 'rev-reveal') { U.revReveal = true; rerender(); return; }
+        if (act === 'rev-grade') {
+            var pool = [];
+            allDays.forEach(function (d) {
+                var any = [1, 2, 3, 4].some(function (b) { return S.done[stepKey(d.n, b)]; });
+                if (any) d.items.forEach(function (it) { pool.push({ day: d.n, it: it }); });
+            });
+            var t2 = todayStr();
+            var due = pool.filter(function (x) {
+                var r = S.review[x.day + ':' + x.it.w];
+                return !r || r.due <= t2;
+            });
+            var card = due[0];
+            if (card) {
+                var key = card.day + ':' + card.it.w;
+                var cur = S.review[key] ? S.review[key].box : 0;
+                var ok = el.getAttribute('data-ok') === '1';
+                var box = ok ? Math.min(cur + 1, INTERVALS.length - 1) : 0;
+                S.review[key] = { box: box, due: dayOffset(INTERVALS[box]), seen: (S.review[key] ? S.review[key].seen : 0) + 1 };
+                save('review');
+            }
+            U.revReveal = false; rerender(); return;
+        }
+        if (act === 'old-reveal') { U.oldReveal = true; rerender(); return; }
+        if (act === 'old-mark') {
+            var k2 = el.getAttribute('data-k');
+            var r2 = S.recall[k2] || { written: '', mark: '' };
+            r2.mark = el.getAttribute('data-m');
+            S.recall[k2] = r2; save('recall'); rerender(); return;
+        }
+        if (act === 'mix-reveal') { U.mixReveal[el.getAttribute('data-i')] = true; rerender(); return; }
+        if (act === 'mix-mark') {
+            var k3 = el.getAttribute('data-k');
+            var r3 = S.mix[k3] || { written: '', mark: '' };
+            r3.mark = el.getAttribute('data-m');
+            S.mix[k3] = r3; save('mix'); rerender(); return;
+        }
+        if (act === 'copy') {
+            var text = reportText(day);
+            copyText(text).then(function () { U.msg = 'اتنسخ. الصقه في الواتساب.'; rerender(); },
+                function () { U.msg = 'مش عارف أنسخ لوحده. اضغط مطوّل على التقرير وانسخه.'; rerender(); });
+            return;
+        }
+        if (act === 'send') {
+            var text2 = reportText(day);
+            if (navigator.share) {
+                navigator.share({ title: 'تقدمي في إنجليزي', text: text2 }).then(function () {
+                    U.msg = 'اتبعت.'; rerender();
+                }, function () { U.msg = ''; rerender(); });
+            } else {
+                copyText(text2).then(function () { U.msg = 'اتنسخ. الصقه في الواتساب.'; rerender(); },
+                    function () { U.msg = 'مش عارف أنسخ لوحده. اضغط مطوّل على التقرير وانسخه.'; rerender(); });
+            }
+            return;
+        }
+    });
+
+    function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+        return new Promise(function (res, rej) {
+            try {
+                var ta = document.createElement('textarea');
+                ta.value = text; document.body.appendChild(ta); ta.select();
+                document.execCommand('copy'); document.body.removeChild(ta); res();
+            } catch (e) { rej(e); }
+        });
+    }
+
+    document.addEventListener('input', function (e) {
+        var el = e.target;
+        if (!el || !el.getAttribute) return;
+        var w = el.getAttribute('data-w');
+        if (!w) return;
+        if (w === 'notes') { S.notes[el.getAttribute('data-d')] = el.value; save('notes'); }
+        else if (w === 'recall') {
+            var k = el.getAttribute('data-k');
+            S.recall[k] = { written: el.value, mark: (S.recall[k] || {}).mark || '' };
+            save('recall');
+            var btn = document.querySelector('[data-act="old-reveal"]');
+            if (btn) btn.disabled = !el.value.trim();
+        } else if (w === 'mix') {
+            var k2 = el.getAttribute('data-k');
+            S.mix[k2] = { written: el.value, mark: (S.mix[k2] || {}).mark || '' };
+            save('mix');
+        }
+    });
+
+    window.addEventListener('hashchange', function () { U.msg = ''; render(); });
+
+    /* تثبيت */
+    var deferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault(); deferredPrompt = e;
+        var b = document.getElementById('install');
+        if (b) { b.hidden = false; b.onclick = function () { deferredPrompt.prompt(); deferredPrompt = null; b.hidden = true; }; }
+    });
+
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+            navigator.serviceWorker.register('sw.js').catch(function () {});
+        });
+    }
+
+    render();
+})();
