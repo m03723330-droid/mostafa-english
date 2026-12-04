@@ -41,7 +41,7 @@
         done: 'en.done.v1', current: 'en.current.v1', notes: 'en.notes.v1', quiz: 'en.quiz.v1',
         review: 'en.review.v2', video: 'en.video.v1', streak: 'en.streak.v1',
         recall: 'en.oldrecall.v1', mix: 'en.mix.v1', started: 'en.started.v1',
-        drill: 'en.drill.v1', recap: 'en.recap.v1'
+        drill: 'en.drill.v1', recap: 'en.recap.v1', speak: 'en.speak.v1', write: 'en.write.v1'
     };
     function read(k, def) {
         try { var v = localStorage.getItem(k); return v == null ? def : JSON.parse(v); } catch (e) { return def; }
@@ -52,7 +52,8 @@
         quiz: read(K.quiz, {}), review: read(K.review, {}), video: read(K.video, {}),
         streak: read(K.streak, { count: 0, last: '' }), recall: read(K.recall, {}),
         mix: read(K.mix, {}), started: read(K.started, {}),
-        drill: read(K.drill, null), recap: read(K.recap, {})
+        drill: read(K.drill, null), recap: read(K.recap, {}),
+        speak: read(K.speak, {}), write: read(K.write, {})
     };
     function save(name) { write(K[name], S[name]); }
 
@@ -75,6 +76,62 @@
     }
     function stepKey(n, b) { return 'd' + n + '-b' + b; }
     function dayByN(n) { for (var i = 0; i < allDays.length; i++) if (allDays[i].n === n) return allDays[i]; return null; }
+
+    /* ---------- جمل النطق والكتابة ---------- */
+    function pairItems(day) {
+        var pr = (window.SAYPR || {})[day.n] || [];
+        return day.dialog.map(function (l, i) {
+            var pp = pr[i] || ['', ''];
+            return { q: l.q, qAr: l.qAr, qPr: pp[0] || '', a: l.a, aAr: l.aAr, aPr: pp[1] || '', i: i };
+        });
+    }
+    function normEn(s) {
+        return String(s || '').toLowerCase()
+            .replace(/[’‘`]/g, "'")
+            .replace(/[.,!?;:"“”()\[\]\/]/g, ' ')
+            .replace(/\s+/g, ' ').trim();
+    }
+    function normAr(s) {
+        return String(s || '')
+            .replace(/[\u064B-\u065F\u0670]/g, '')
+            .replace(/[أإآ]/g, 'ا')
+            .replace(/ى/g, 'ي')
+            .replace(/ة/g, 'ه')
+            .replace(/[.،!?؟:;"'()\[\]]/g, ' ')
+            .replace(/\s+/g, ' ').trim();
+    }
+    function enOk(input, target) {
+        var a = normEn(input), b = normEn(target);
+        if (!a) return false;
+        if (a === b) return true;
+        if (a.replace(/'/g, '') === b.replace(/'/g, '')) return true;
+        if (a.replace(/\bi am\b/g, "i'm") === b) return true;
+        return false;
+    }
+    function arOk(input, target) {
+        var a = normAr(input), b = normAr(target);
+        if (!a) return false;
+        if (a === b) return true;
+        var wa = a.split(' ').filter(Boolean), wb = b.split(' ').filter(Boolean);
+        if (!wb.length) return false;
+        var hit = wa.filter(function (w) { return wb.indexOf(w) > -1; }).length;
+        var allIn = wa.every(function (w) { return wb.indexOf(w) > -1; });
+        return allIn && hit / wb.length >= 0.6;
+    }
+    function practiceRows(day) {
+        var pairs = pairItems(day);
+        var rows = [];
+        pairs.forEach(function (p) {
+            rows.push({ dir: 'ar2en', part: 'q', ar: p.qAr, en: p.q, pr: p.qPr, i: p.i });
+            rows.push({ dir: 'ar2en', part: 'a', ar: p.aAr, en: p.a, pr: p.aPr, i: p.i });
+        });
+        pairs.forEach(function (p) {
+            rows.push({ dir: 'en2ar', part: 'q', en: p.q, ar: p.qAr, pr: p.qPr, i: p.i });
+            rows.push({ dir: 'en2ar', part: 'a', en: p.a, ar: p.aAr, pr: p.aPr, i: p.i });
+        });
+        return rows;
+    }
+    function rowKey(r) { return r.dir + '|' + r.i + '|' + r.part; }
 
     /* ---------- الاختبار ---------- */
     function quizFor(day) {
@@ -274,13 +331,17 @@
         var extra = [L.listen.text, day.speak, day.write, L.watch.text];
         var urls = [L.listen.url, '', '', L.watch.url];
         out += '<div class="group"><h2>4 خطوات</h2><div class="blocks">';
+        var stepPage = { 1: '', 2: '#/speak', 3: '#/write', 4: '' };
         labels.forEach(function (label, i) {
             var k = stepKey(day.n, i + 1);
             var on = !!S.done[k];
-            out += '<div class="block"><div class="block-head"><span class="block-name">' + label + ' · ' + mins[i] + ' دقيقة</span>' +
+            var to = stepPage[i + 1];
+            out += '<div class="block' + (to ? ' block-tap' : '') + '"' + (to ? ' data-act="open" data-to="' + to + '"' : '') + '>' +
+                '<div class="block-head"><span class="block-name">' + label + ' · ' + mins[i] + ' دقيقة</span>' +
                 '<button class="small' + (on ? ' sel' : '') + '" data-act="step" data-k="' + k + '">' + (on ? 'خلص ✓' : 'خلصته') + '</button></div>' +
                 '<p class="block-what">' + mix(extra[i]) + '</p>' +
                 (urls[i] ? '<a class="link" href="' + esc(urls[i]) + '" target="_blank" rel="noopener"><button class="small">افتح الفيديو</button></a>' : '') +
+                (to ? '<a class="link" href="' + to + '"><button class="small">افتح الخطوة</button></a>' : '') +
                 '</div>';
         });
         out += '</div></div>';
@@ -521,6 +582,56 @@
             '</div></div>';
     }
 
+    function practicePage(mode) {
+        var day = dayByN(S.current) || allDays[0];
+        var st = mode === 'speak' ? S.speak : S.write;
+        var rows = practiceRows(day);
+        var okCount = rows.filter(function (r) { var x = st[rowKey(r)]; return x && x.ok; }).length;
+        var isSpeak = mode === 'speak';
+        var title = isSpeak ? 'اتكلم' : 'اكتب';
+        var intro = isSpeak
+            ? 'قول الجملة بصوت عالي الأول، وبعدين اكتبها في الخانة واضغط صحّح. لو مش عارف، شوف الإجابة واسمعها وكررها.'
+            : 'اكتب الإجابة في الخانة واضغط صحّح. لو غلطت هنوريك الإجابة الصح.';
+        var out = '<div class="group"><h2>' + title + ' · يوم ' + day.n + '</h2>' +
+            '<p class="panel-label">' + esc(day.title) + '</p>' +
+            '<p class="hint">' + intro + '</p>' +
+            '<p class="hint">خلصت ' + okCount + ' من ' + rows.length + '.</p>' +
+            '<div class="bar"><a class="link" href="#/"><button class="small">رجوع للدرس</button></a></div></div>';
+
+        function rowHtml(r) {
+            var k = rowKey(r);
+            var cur = st[k] || {};
+            var isAr2En = r.dir === 'ar2en';
+            var prompt = isAr2En ? (isSpeak ? 'قول له: ' : 'اكتب: ') + r.ar : r.en;
+            var target = isAr2En ? r.en : r.ar;
+            var h = '<div class="q-item' + (cur.ok ? ' done' : '') + '">' +
+                '<p class="q-prompt' + (isAr2En ? '' : ' ltr') + '">' + esc(prompt) + '</p>';
+            if (!isAr2En) h += '<p class="pr">' + esc(r.pr) + '</p>' +
+                '<div class="bar"><button class="say" data-act="say" data-t="' + esc(r.en) + '">اسمعها</button></div>';
+            h += '<div class="ans-row">' +
+                '<input class="ans" data-k="' + esc(k) + '" dir="' + (isAr2En ? 'ltr' : 'rtl') + '" ' +
+                'placeholder="' + (isAr2En ? 'اكتبها بالإنجليزي' : 'اكتب معناها بالعربي') + '" value="' + esc(cur.text || '') + '">' +
+                '<button class="small" data-act="check" data-k="' + esc(k) + '">صحّح</button></div>';
+            if (cur.tried) {
+                h += cur.ok ? '<p class="ok-txt">صح</p>' : '<p class="no-txt">لأ. الإجابة الصح:</p>';
+                h += '<p class="q-answer' + (isAr2En ? ' ltr' : '') + '">' + esc(target) + '</p>';
+                if (isAr2En) {
+                    h += '<p class="pr">' + esc(r.pr) + '</p>' +
+                        '<div class="bar"><button class="say" data-act="say" data-t="' + esc(r.en) + '">اسمعها</button>' +
+                        (isSpeak ? '<button class="small' + (cur.said ? ' sel' : '') + '" data-act="said" data-k="' + esc(k) + '">' + (cur.said ? 'قلتها ✓' : 'قلتها بصوت عالي') + '</button>' : '') +
+                        '</div>';
+                }
+            }
+            return h + '</div>';
+        }
+
+        out += '<div class="group"><h2>عربي ← إنجليزي</h2><p class="hint">الجملة بالعربي، وانت تكتبها بالإنجليزي.</p>';
+        rows.filter(function (r) { return r.dir === 'ar2en'; }).forEach(function (r) { out += rowHtml(r); });
+        out += '</div><div class="group"><h2>إنجليزي ← عربي</h2><p class="hint">الجملة بالإنجليزي، وانت تكتب معناها بالعربي.</p>';
+        rows.filter(function (r) { return r.dir === 'en2ar'; }).forEach(function (r) { out += rowHtml(r); });
+        return out + '</div>';
+    }
+
     function wordsPage() {
         var pool = learnedPool();
         var out = '<div class="group"><h2>كلماتي</h2>';
@@ -598,6 +709,8 @@
         else if (hash === '/old') body = oldPage();
         else if (hash === '/progress') body = progressPage();
         else if (hash === '/words') body = wordsPage();
+        else if (hash === '/speak') body = practicePage('speak');
+        else if (hash === '/write') body = practicePage('write');
         else if (hash === '/plan') body = planPage();
         else { body = lessonPage(); tab = '/'; }
         var nav = TABS.map(function (t) {
@@ -614,6 +727,8 @@
     }
 
     /* ---------- الأحداث ---------- */
+    function isSpeakMode() { return (location.hash || '').indexOf('#/speak') === 0; }
+
     function rerender() { render(); }
 
     document.addEventListener('click', function (e) {
@@ -694,6 +809,44 @@
             r3.mark = el.getAttribute('data-m');
             S.mix[k3] = r3; save('mix'); rerender(); return;
         }
+        if (act === 'open') {
+            location.hash = el.getAttribute('data-to');
+            return;
+        }
+        if (act === 'check') {
+            var ck = el.getAttribute('data-k');
+            var inp = document.querySelector('input.ans[data-k="' + ck + '"]');
+            var val = inp ? inp.value : '';
+            var parts = ck.split('|');
+            var dir = parts[0], idx = Number(parts[1]), part = parts[2];
+            var d0 = dayByN(S.current) || allDays[0];
+            var pairs0 = pairItems(d0);
+            var pair = pairs0[idx] || pairs0[0];
+            var target = part === 'q' ? pair.q : pair.a;
+            var arTarget = part === 'q' ? pair.qAr : pair.aAr;
+            var good = dir === 'ar2en' ? enOk(val, target) : arOk(val, arTarget);
+            var store = isSpeakMode() ? S.speak : S.write;
+            store[ck] = { text: val, ok: good, tried: true, said: (store[ck] || {}).said || false };
+            save(isSpeakMode() ? 'speak' : 'write');
+            var allRows = practiceRows(d0);
+            var allOk = allRows.every(function (r) { var x = store[rowKey(r)]; return x && x.ok; });
+            if (allOk) {
+                var stepNo = isSpeakMode() ? 2 : 3;
+                if (!S.done[stepKey(d0.n, stepNo)]) { S.done[stepKey(d0.n, stepNo)] = true; save('done'); }
+            }
+            rerender();
+            return;
+        }
+        if (act === 'said') {
+            var sk = el.getAttribute('data-k');
+            var st2 = isSpeakMode() ? S.speak : S.write;
+            var cur2 = st2[sk] || { text: '', ok: false, tried: true };
+            cur2.said = !cur2.said;
+            st2[sk] = cur2;
+            save(isSpeakMode() ? 'speak' : 'write');
+            rerender();
+            return;
+        }
         if (act === 'drill-peek') {
             var di = Number(el.getAttribute('data-i'));
             U.drillPeek = U.drillPeek === di ? -1 : di;
@@ -765,6 +918,15 @@
     document.addEventListener('input', function (e) {
         var el = e.target;
         if (!el || !el.getAttribute) return;
+        if (el.classList && el.classList.contains('ans')) {
+            var ak = el.getAttribute('data-k');
+            var stx = isSpeakMode() ? S.speak : S.write;
+            var curx = stx[ak] || { ok: false, tried: false };
+            curx.text = el.value;
+            stx[ak] = curx;
+            save(isSpeakMode() ? 'speak' : 'write');
+            return;
+        }
         var w = el.getAttribute('data-w');
         if (!w) return;
         if (w === 'notes') { S.notes[el.getAttribute('data-d')] = el.value; save('notes'); }
