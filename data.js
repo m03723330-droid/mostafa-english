@@ -316,59 +316,59 @@ const days2 = [
 const steps = {
     1: {
         listen: { text: 'فيديو 5 دقايق عن التحيات. اسمعه مرتين: مرة بالترجمة ومرة من غيرها.', url: 'https://www.youtube.com/watch?v=mxW4rftFuhQ' },
-        watch: { text: 'حوار بين اتنين بيتعرفوا على بعض. شوفه بترجمة.', url: 'https://www.youtube.com/watch?v=29SnOO0dS6g' },
+        watch: { text: 'فيديو يوم 1 من القناة (7:33). نفس كلمات وحوار التطبيق. اتفرج عليه بعد ما تخلص الحوار اللي فوق.', url: 'https://www.youtube.com/watch?v=nOgX5-uu5T8' },
     },
     2: {
         listen: { text: 'فيديو عن الأرقام والوقت. قول الأرقام معاه بصوت عالي.', url: 'https://www.youtube.com/watch?v=0Mu_Rr-DjgE' },
-        watch: { text: 'تمرين على الساعة. جاوب بصوتك قبل ما تشوف الحل.', url: 'https://www.youtube.com/watch?v=NfQ37VMYsig' },
+        watch: { text: 'فيديو من بره (اختياري). تمرين على الساعة. جاوب بصوتك قبل ما تشوف الحل.', url: 'https://www.youtube.com/watch?v=NfQ37VMYsig' },
     },
     3: {
         listen: { text: 'فيديو عن الطلب في المطعم. كرر الجمل معاه.', url: 'https://www.youtube.com/watch?v=JLsWPEWhbyo' },
-        watch: { text: 'حوار مطعم بطيء وواضح للمبتدئين.', url: 'https://www.youtube.com/watch?v=qsbBHoNskFs' },
+        watch: { text: 'فيديو من بره (اختياري). حوار مطعم بطيء وواضح للمبتدئين.', url: 'https://www.youtube.com/watch?v=qsbBHoNskFs' },
     },
     4: {
         listen: { text: 'فيديو عن السؤال عن الطريق. ركز على left و right.', url: 'https://www.youtube.com/watch?v=gkH---E8gLE' },
-        watch: { text: 'فيديو عن إعطاء الطريق بترجمة إنجليزي.', url: 'https://www.youtube.com/watch?v=-SU_DYxI8SU' },
+        watch: { text: 'فيديو من بره (اختياري). فيديو عن إعطاء الطريق بترجمة إنجليزي.', url: 'https://www.youtube.com/watch?v=-SU_DYxI8SU' },
     },
     5: {
         listen: { text: 'فيديو عن الكلام عن الشغل. اسمعه مرتين.', url: 'https://www.youtube.com/watch?v=mwxIfm8E0vg' },
-        watch: { text: 'حوار في المكتب من BBC، إنجليزي بطيء وواضح.', url: 'https://www.youtube.com/watch?v=O6h8qq5rBi0' },
+        watch: { text: 'فيديو من بره (اختياري). حوار في المكتب من BBC، إنجليزي بطيء وواضح.', url: 'https://www.youtube.com/watch?v=O6h8qq5rBi0' },
     },
     6: {
         listen: { text: 'فيديو كلمات العيلة. كرر كل كلمة بصوتك.', url: 'https://www.youtube.com/watch?v=wbEUUe6zYdc' },
-        watch: { text: 'حوار عن العيلة من BBC.', url: 'https://www.youtube.com/watch?v=v9EU41cuhHY' },
+        watch: { text: 'فيديو من بره (اختياري). حوار عن العيلة من BBC.', url: 'https://www.youtube.com/watch?v=v9EU41cuhHY' },
     },
     7: {
         listen: { text: 'فيديو عن التسوق. ركز على How much is this.', url: 'https://www.youtube.com/watch?v=K4-q9hquOoE' },
-        watch: { text: 'حوار تسوق بسيط وسريع.', url: 'https://www.youtube.com/watch?v=VhFW2vrkfhk' },
+        watch: { text: 'فيديو من بره (اختياري). حوار تسوق بسيط وسريع.', url: 'https://www.youtube.com/watch?v=VhFW2vrkfhk' },
     },
     8: {
         listen: { text: 'فيديو عبارات الموبايل والنت.', url: 'https://www.youtube.com/watch?v=zdY5UxdBn-U' },
-        watch: { text: 'حوار عن الموبايل، وفيه هزار كمان.', url: 'https://www.youtube.com/watch?v=NNfxaSiiB-c' },
+        watch: { text: 'فيديو من بره (اختياري). حوار عن الموبايل، وفيه هزار كمان.', url: 'https://www.youtube.com/watch?v=NNfxaSiiB-c' },
     },
     9: {
         listen: { text: 'فيديو حوار عند الدكتور.', url: 'https://www.youtube.com/watch?v=G7DJacWF2Eg' },
-        watch: { text: 'حوار عند الدكتور، الجزء التاني.', url: 'https://www.youtube.com/watch?v=ZzsKpmYLM6g' },
+        watch: { text: 'فيديو من بره (اختياري). حوار عند الدكتور، الجزء التاني.', url: 'https://www.youtube.com/watch?v=ZzsKpmYLM6g' },
     },
     10: {
         listen: { text: 'فيديو حوار في المطار.', url: 'https://www.youtube.com/watch?v=l3IC2r_k08U' },
-        watch: { text: 'حوار تاني في المطار.', url: 'https://www.youtube.com/watch?v=jy88ejZrPWw' },
+        watch: { text: 'فيديو من بره (اختياري). حوار تاني في المطار.', url: 'https://www.youtube.com/watch?v=jy88ejZrPWw' },
     },
     11: {
         listen: { text: 'فيديو عن يومك. اسمعه وانت ماشي كمان.', url: 'https://www.youtube.com/watch?v=QvrfFcZeMFQ' },
-        watch: { text: 'فيديو عن الروتين الأسبوعي.', url: 'https://www.youtube.com/watch?v=fLkrAXW7hi8' },
+        watch: { text: 'فيديو من بره (اختياري). فيديو عن الروتين الأسبوعي.', url: 'https://www.youtube.com/watch?v=fLkrAXW7hi8' },
     },
     12: {
         listen: { text: 'فيديو عن اللي بتحبه واللي مش بتحبه.', url: 'https://www.youtube.com/watch?v=1_ShY-47ohA' },
-        watch: { text: 'فيديو عن المشاعر والإحساس.', url: 'https://www.youtube.com/watch?v=1Ms1utUO_DU' },
+        watch: { text: 'فيديو من بره (اختياري). فيديو عن المشاعر والإحساس.', url: 'https://www.youtube.com/watch?v=1Ms1utUO_DU' },
     },
     13: {
         listen: { text: 'فيديو عبارات التليفون.', url: 'https://www.youtube.com/watch?v=u40ZKHC98k0' },
-        watch: { text: 'إزاي ترد على التليفون بالإنجليزي.', url: 'https://www.youtube.com/watch?v=lCBF659RMtg' },
+        watch: { text: 'فيديو من بره (اختياري). إزاي ترد على التليفون بالإنجليزي.', url: 'https://www.youtube.com/watch?v=lCBF659RMtg' },
     },
     14: {
         listen: { text: 'حوارات حقيقية قصيرة متنوعة. اسمعه من غير ترجمة.', url: 'https://www.youtube.com/watch?v=ipE3TXJl6-M' },
-        watch: { text: 'تدريب سمع على كلام الحياة اليومية.', url: 'https://www.youtube.com/watch?v=1-q3bNxViDk' },
+        watch: { text: 'فيديو من بره (اختياري). تدريب سمع على كلام الحياة اليومية.', url: 'https://www.youtube.com/watch?v=1-q3bNxViDk' },
     },
 };
 
