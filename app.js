@@ -172,7 +172,7 @@
     };
     function save(name) { write(K[name], S[name]); }
 
-    var U = { dlg: {}, oldReveal: false, mixReveal: {}, revReveal: false, msg: '', msg4: '', drillPeek: -1, justDone: 0 };
+    var U = { dlg: {}, oldReveal: false, mixReveal: {}, revReveal: false, msg: '', msg4: '', drillPeek: -1, justDone: -1 };
 
     /* ---------- قواعد المراجعة ---------- */
     var INTERVALS = [1, 2, 4, 7, 10];
@@ -431,6 +431,11 @@
 
     /* ---------- صفحات ---------- */
     function day_goal_safe(d) { return d.goal; }
+    function finishedDays() {
+        return allDays.filter(function (d) {
+            return [1, 2, 3, 4].every(function (b) { return S.done[stepKey(d.n, b)]; });
+        });
+    }
     function prevDayOf(day) { return day.n > 1 ? dayByN(day.n - 1) : null; }
 
     function lessonPage() {
@@ -449,9 +454,9 @@
         var out = '';
 
         /* هو فين: هيدر واضح */
-        var doneDays = allDays.filter(function (d) { return [1, 2, 3, 4].every(function (b) { return S.done[stepKey(d.n, b)]; }); }).length;
+        var doneDays = finishedDays().length;
         var pct = Math.round(doneDays / allDays.length * 100);
-        out += '<div class="group hero"><div class="hero-top"><div class="avatar">م</div><div class="hero-txt">' +
+        out += '<div class="group hero"><div class="hero-top"><div class="avatar" title="مصطفى" aria-label="مصطفى">م</div><div class="hero-txt">' +
             '<p class="day-of">اليوم ' + day.n + ' من 14</p>' +
             '<h2>' + esc(day.title) + '</h2>' +
             '<p class="hint">' + esc(day.goal) + '</p></div></div>' +
@@ -459,7 +464,7 @@
             '<p class="hero-note">خلصت ' + doneDays + ' يوم من 14' + (prev ? ' · النهاردة: كلمات جديدة + مراجعة يوم ' + prev.n + ' + تمرين + كتابة' : ' · النهاردة: كلمات جديدة + تمرين + كتابة') +
             (mistakeWords().length ? ' · غلطات بتتراجع: ' + mistakeWords().length : '') + '</p></div>';
 
-        if (U.justDone === day.n - 1) {
+        if (U.justDone > 0 && U.justDone === day.n - 1) {
             out += '<div class="group"><div class="callout ok"><b>خلصت اليوم ' + (day.n - 1) + ' ✓</b>' +
                 '<p>فتحتلك اليوم ' + day.n + ' على طول. ابدأ من الكلمات.</p></div></div>';
         }
@@ -723,9 +728,7 @@
     }
 
     function progressPage() {
-        var finished = allDays.filter(function (d) {
-            return [1, 2, 3, 4].every(function (b) { return S.done[stepKey(d.n, b)]; });
-        });
+        var finished = finishedDays();
         var words = finished.reduce(function (n, d) { return n + d.items.length; }, 0);
         var right = Object.keys(S.quiz).filter(function (k) {
             var parts = k.split('-');
@@ -1455,7 +1458,7 @@
         }
     });
 
-    window.addEventListener('hashchange', function () { try { window.speechSynthesis.cancel(); } catch (e) {} U.msg = ''; U.msg4 = ''; render(); });
+    window.addEventListener('hashchange', function () { try { window.speechSynthesis.cancel(); } catch (e) {} U.msg = ''; U.msg4 = ''; U.justDone = -1; render(); });
     window.addEventListener('online', function () { rerender(); });
 
     /* تثبيت */
