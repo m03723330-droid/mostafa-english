@@ -149,7 +149,7 @@
 
     /* ---------- تخزين ---------- */
     var K = {
-        done: 'en.done.v1', current: 'en.current.v1', notes: 'en.notes.v1', quiz: 'en.quiz.v1',
+        done: 'en.done.v1', current: 'en.current.v1', notes: 'en.notes.v1', quiz: 'en.quiz.v2',
         review: 'en.review.v2', video: 'en.video.v1', streak: 'en.streak.v1',
         recall: 'en.oldrecall.v1', mix: 'en.mix.v1', started: 'en.started.v1',
         drill: 'en.drill.v1', recap: 'en.recap.v1', speak: 'en.speak.v1', write: 'en.write.v1',
