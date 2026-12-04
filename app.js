@@ -396,7 +396,7 @@
 
         /* الخطوات */
         var labels = ['اسمع', 'اتكلم', 'اكتب', 'اتفرج'];
-        var mins = [20, 15, 15, 20];
+        var mins = [10, 15, 15, 3];
         var extra = [L.listen.text, day.speak, day.write, L.watch.text];
         var urls = [L.listen.url, '', '', L.watch.url];
         out += '<div class="group"><h2>4 خطوات</h2><div class="blocks">';
@@ -410,6 +410,11 @@
                 '<button class="small' + (on ? ' sel' : '') + '" data-act="step" data-k="' + k + '">' + (on ? 'خلص ✓' : 'خلصته') + '</button></div>' +
                 '<p class="block-what">' + mix(extra[i]) + '</p>' +
                 (urls[i] ? '<a class="link" href="' + esc(urls[i]) + '" target="_blank" rel="noopener"><button class="small">افتح الفيديو</button></a>' : '') +
+                (i === 0 ? '<div class="bar"><button class="say" data-act="say" data-split="1" data-r="1" data-t="' + esc(day.items.map(function (x) { return x.w; }).join('. ')) + '">الكلمات عادي</button>' +
+                    '<button class="say slow" data-act="say" data-split="1" data-r="0.55" data-t="' + esc(day.items.map(function (x) { return x.w; }).join('. ')) + '">الكلمات بطيء</button></div>' : '') +
+                (i === 3 ? '<div class="bar"><button class="say" data-act="dlgall" data-r="1" data-n="' + day.n + '">الحوار عادي</button>' +
+                    '<button class="say slow" data-act="dlgall" data-r="0.55" data-n="' + day.n + '">الحوار بطيء</button>' +
+                    '<button class="small" data-act="say-stop">إيقاف</button></div>' : '') +
                 (to ? '<a class="link" href="' + to + '"><button class="small">افتح الخطوة</button></a>' : '') +
                 '</div>';
         });
