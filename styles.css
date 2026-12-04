@@ -170,3 +170,11 @@ input.ans::placeholder { color: var(--ink4); font-size: 13px; }
 .chat .bubble p { margin: 0 0 6px; direction: ltr; text-align: left; font-size: 16px; font-weight: 600; }
 .chat .bubble.ghost p { direction: rtl; text-align: right; font-weight: 400; font-size: 13px; color: var(--ink2); }
 .chat .bubble .bar { gap: 6px; }
+
+/* اليوم: بلوكات مرقّمة */
+.step-head { display: flex; align-items: center; gap: 10px; margin: 26px 0 10px; }
+.step-head h2 { margin: 0; }
+.step-num { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; color: #22e6ff; background: rgba(34, 230, 255, 0.14); border: 1px solid rgba(34, 230, 255, 0.45); }
+.say-it { margin: 10px 0 2px; font-size: 15px; color: var(--ink2); }
+.say-it .en { font-size: 16px; }
+.day-of { color: #22e6ff; font-size: 13px; font-weight: 800; letter-spacing: .4px; }
