@@ -184,8 +184,8 @@ input.ans::placeholder { color: var(--ink4); font-size: 13px; }
 .hero { background: radial-gradient(120% 120% at 100% 0%, rgba(34,230,255,.16), rgba(8,16,32,.2) 60%); border: 1px solid rgba(34,230,255,.22); border-radius: 20px; padding: 16px; }
 .hero-top { display: flex; align-items: center; gap: 14px; }
 .avatar { flex: 0 0 auto; width: 58px; height: 58px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-  font-size: 24px; font-weight: 800; color: #04060f; background: linear-gradient(180deg, #22e6ff, #0ea5e9);
-  box-shadow: 0 0 0 2px rgba(34,230,255,.35), 0 0 26px rgba(34,230,255,.45); }
+  font-size: 26px; font-weight: 800; line-height: 1; color: #04060f; background: linear-gradient(160deg, #7cf7d0, #22e6ff 55%, #0ea5e9);
+  border: 2px solid rgba(255,255,255,.65); box-shadow: 0 0 0 3px rgba(34,230,255,.18), 0 0 26px rgba(34,230,255,.45); }
 .hero-txt { min-width: 0; }
 .hero .day-of { color: #22e6ff; font-size: 14px; font-weight: 800; letter-spacing: .4px; margin: 0 0 2px; }
 .hero h2 { margin: 0; font-size: 20px; }
