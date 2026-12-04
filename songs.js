@@ -20,5 +20,7 @@ window.SONG_LINKS = {
 
 /* أغنية المراجعة: مفتاحها رقم البلوك (1 = أيام 1-5، 2 = 6-10، 3 = 11-14) */
 window.SONG_REVIEW = {
-  1: { u: 'https://www.youtube.com/watch?v=S_3vZYOYNYU', t: '9 to 5 (Morning Train) - Sheena Easton', h: 'أرقام و شغل و morning' }
+  1: { u: 'https://www.youtube.com/watch?v=S_3vZYOYNYU', t: '9 to 5 (Morning Train) - Sheena Easton', h: 'أرقام و شغل و morning' },
+  2: { u: 'https://www.youtube.com/watch?v=rblYSKz_VnI', t: 'Hello, Goodbye - The Beatles', h: 'ركّز على yes وno وhello وgoodbye، هتلاقيهم بيتكرروا كتير.' },
+  3: { u: 'https://www.youtube.com/watch?v=rBrd_3VMC3c', t: 'What a Wonderful World - Louis Armstrong', h: 'اسمع أسماء الألوان: green وred وblue وwhite، وكمان day وnight.' }
 };
