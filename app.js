@@ -731,7 +731,12 @@
     function milestones() {
         var list = [];
         for (var end = MILE; end <= allDays.length; end += MILE) {
-            list.push({ k: end / MILE, start: Math.max(1, end - MILE), end: end });
+            list.push({ k: end / MILE, start: Math.max(1, end - MILE + 1), end: end });
+        }
+        /* آخر بلوك لو الأيام مش من مضاعفات 5 (مثلاً 11 - 14) */
+        var lastEnd = list.length ? list[list.length - 1].end : 0;
+        if (lastEnd < allDays.length) {
+            list.push({ k: list.length + 1, start: lastEnd + 1, end: allDays.length });
         }
         return list;
     }
