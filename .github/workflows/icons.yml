@@ -1,0 +1,29 @@
+name: make-icons
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - icons.b64.txt
+permissions:
+  contents: write
+  pages: write
+jobs:
+  icons:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: decode icons
+        run: |
+          while read n b; do echo "$b" | base64 -d > "$n"; done < icons.b64.txt
+          file icon-*.png
+      - name: commit icons
+        run: |
+          git config user.name "icons-bot"
+          git config user.email "icons-bot@users.noreply.github.com"
+          git add icon-192.png icon-512.png icon-maskable-512.png
+          git commit -m "Add PNG icons" || echo "nothing to commit"
+          git push
+      - name: rebuild pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST repos/${{ github.repository }}/pages/builds || true
