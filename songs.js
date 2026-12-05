@@ -7,7 +7,7 @@ window.SONG_LINKS = {
   3: { u: 'https://www.youtube.com/watch?v=hzYBEJgKjv0', t: 'Rock Around the Clock - Bill Haley & His Comets', h: 'اسمع الأرقام: one, two, three...' },
   4: { u: 'https://www.youtube.com/watch?v=S_3vZYOYNYU', t: '9 to 5 (Morning Train) - Sheena Easton', h: 'اسمع nine و five و morning' },
   5: { u: 'https://www.youtube.com/watch?v=rBrd_3VMC3c', t: 'What a Wonderful World - Louis Armstrong', h: 'أغنية بطيئة وكلماتها واضحة، اسمعها وكرر أي كلمة تعرفها' },
-  6: { u: 'https://www.youtube.com/watch?v=uyGY2NfYpeE', t: 'We Are Family - Sister Sledge', h: 'اسمع family و sisters' },
+  6: { u: 'https://www.youtube.com/watch?v=uyGY2NfYpeE', t: 'We Are Family - Sister Sledge', h: 'اسمع sister و brother' },
   7: { u: 'https://www.youtube.com/watch?v=Qp_djIuQ2Cw', t: 'Good Night - The Beatles', h: 'اسمع good night' },
   8: { u: 'https://www.youtube.com/watch?v=boJhWtw-6Gg', t: 'Hungry Heart - Bruce Springsteen', h: 'اسمع hungry' },
   9: { u: 'https://www.youtube.com/watch?v=srwxJUXPHvE', t: "Can't Buy Me Love - The Beatles", h: 'اسمع buy' },
@@ -22,5 +22,5 @@ window.SONG_LINKS = {
 window.SONG_REVIEW = {
   1: { u: 'https://www.youtube.com/watch?v=S_3vZYOYNYU', t: '9 to 5 (Morning Train) - Sheena Easton', h: 'أرقام و شغل و morning' },
   2: { u: 'https://www.youtube.com/watch?v=rblYSKz_VnI', t: 'Hello, Goodbye - The Beatles', h: 'ركّز على yes وno وhello وgoodbye، هتلاقيهم بيتكرروا كتير.' },
-  3: { u: 'https://www.youtube.com/watch?v=rBrd_3VMC3c', t: 'What a Wonderful World - Louis Armstrong', h: 'اسمع أسماء الألوان: green وred وblue وwhite، وكمان day وnight.' }
+  3: { u: 'https://www.youtube.com/watch?v=rBrd_3VMC3c', t: 'What a Wonderful World - Louis Armstrong', h: 'اسمع red وblue، وكمان day وnight.' }
 };
