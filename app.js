@@ -613,7 +613,7 @@
 
         /* التقرير */
         out += '<div class="agent"><p class="agent-title">خلصت النهاردة؟</p>' +
-            '<p class="hint">دوس الزرار ده، هيبعت للمدرس: اليوم واسمه، الكلمات اللي غلطت فيها، اللي كتبته، والساعة. ' +
+            '<p class="hint">دوس الزرار ده، هيفتح واتساب على شات المدرس والرسالة مكتوبة جاهزة: اليوم، الكلمات اللي غلطت فيها، اللي كتبته، والساعة. دوس إرسال بس. ' +
             'خطوات ' + t.nDone + ' من 4 · اختبار ' + t.qRight + ' من ' + t.qs.length + '</p>' +
             '<div class="bar"><button class="primary dayfinish" data-act="day-send" data-d="' + day.n + '">خلصت اليوم — ابعت</button></div>' +
             '<div class="bar"><button class="small" data-act="copy" data-d="' + day.n + '">انسخ التقرير</button></div>' +
@@ -1471,7 +1471,7 @@
         function done() {
             (S.outbox || []).forEach(function (o) { if (o.kind === 'report' && o.day === n) o.status = 'sent'; });
             save('outbox');
-            U.msg = 'اتبعت. هتلاقيه في واتساب، والتصحيح هيجيلك هناك.';
+            U.msg = 'فاتح واتساب على شات المدرس والرسالة جاهزة. دوس إرسال وهيوصلني.';
             rerender();
         }
         function keep() {
@@ -1479,11 +1479,20 @@
             rerender();
         }
         if (navigator.onLine === false) { keep(); return; }
-        if (navigator.share) {
-            navigator.share({ title: 'اليوم ' + n, text: payload }).then(done, keep);
-        } else {
-            copyText(payload).then(done, keep);
-        }
+        openWa(payload);
+        done();
+    }
+
+    /* لينك واتساب على شات المدرس، والرسالة مكتوبة جاهزة */
+    function waUrl(text) {
+        return 'https://wa.me/16506401551?text=' + encodeURIComponent(text);
+    }
+    function openWa(text) {
+        var a = document.createElement('a');
+        a.href = waUrl(text); a.target = '_blank'; a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
     }
 
     function copyText(text) {
