@@ -1,5 +1,5 @@
 /* كاش بسيط: التطبيق يفتح من غير نت */
-var CACHE = 'english-from-zero-v24';
+var CACHE = 'english-from-zero-v25';
 var ASSETS = ['./', './index.html', './app.js', './data.js', './say.js', './chat.js', './songs.js', './styles.css', './manifest.json'];
 
 self.addEventListener('install', function (e) {
