@@ -99,6 +99,341 @@
         } catch (e) {}
     }
 
+    /* ---------- وضع السماع: تسجيل اليوم كله بالإنجليزي بس ---------- */
+    var LISTEN_K = 'en.listen.v1';
+    var P = { on: false, paused: false, dayN: 0, qi: 0, rate: 1, loop: true, tok: 0, fails: 0, msg: '', qz: null };
+    var U2 = { lw: '' };
+    (function () {
+        try {
+            var s = JSON.parse(localStorage.getItem(LISTEN_K) || '{}');
+            if (s && s.rate) P.rate = Number(s.rate) || 1;
+            if (s && typeof s.loop === 'boolean') P.loop = s.loop;
+        } catch (e) {}
+    })();
+    function saveListen() { try { localStorage.setItem(LISTEN_K, JSON.stringify({ rate: P.rate, loop: P.loop })); } catch (e) {} }
+
+    /* التسجيل تراكمي: أيام 1 لحد اليوم الحالي، الكلمات متبادلة يوم ورا يوم، وبعدها الحوارات */
+    function listenQueue(n) {
+        var ds = [], d, k, i, dd;
+        for (d = 1; d <= n; d++) { dd = dayByN(d); if (dd) ds.push(dd); }
+        var q = [], maxI = 0, maxD = 0;
+        for (k = 0; k < ds.length; k++) {
+            if (ds[k].items.length > maxI) maxI = ds[k].items.length;
+            if (ds[k].dialog.length > maxD) maxD = ds[k].dialog.length;
+        }
+        for (i = 0; i < maxI; i++) {
+            for (k = 0; k < ds.length; k++) {
+                var it = ds[k].items[i];
+                if (!it) continue;
+                q.push({ t: it.w, g: 620 });
+                q.push({ t: it.ex, g: 950 });
+            }
+        }
+        q.push({ t: '', g: 1700 });
+        for (i = 0; i < maxD; i++) {
+            for (k = 0; k < ds.length; k++) {
+                var l = ds[k].dialog[i];
+                if (!l) continue;
+                q.push({ t: l.q, g: 560 });
+                q.push({ t: l.a, g: 920 });
+            }
+        }
+        return q;
+    }
+
+    var WL = null;
+    function pWake(on) {
+        try {
+            if (!on) { if (WL) { WL.release(); WL = null; } return; }
+            if (WL || !navigator.wakeLock) return;
+            navigator.wakeLock.request('screen').then(function (s) {
+                WL = s;
+                s.addEventListener('release', function () { WL = null; });
+            }).catch(function () {});
+        } catch (e) {}
+    }
+    function pMedia(n) {
+        if (!('mediaSession' in navigator)) return;
+        try {
+            if (window.MediaMetadata) {
+                navigator.mediaSession.metadata = new MediaMetadata({ title: 'تسجيل اليوم ' + n, artist: 'إنجليزي من الصفر', album: 'اسمع وانت نايم' });
+            }
+            navigator.mediaSession.setActionHandler('play', function () { pResume(); });
+            navigator.mediaSession.setActionHandler('pause', function () { pPause(); });
+            navigator.mediaSession.setActionHandler('stop', function () { pStop(); });
+        } catch (e) {}
+    }
+
+    function pStart(n) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+        P.on = true; P.paused = false; P.dayN = Number(n) || S.current || 1; P.qi = 0; P.fails = 0; P.msg = ''; P.qz = null;
+        pWake(true); pMedia(P.dayN);
+        pNext();
+    }
+    function pPause() {
+        if (!P.on) return;
+        P.paused = true; P.tok++;
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+        pWake(false); pPaint();
+    }
+    function pResume() {
+        if (!P.on) { pStart(S.current); return; }
+        P.paused = false; P.fails = 0; P.msg = '';
+        pWake(true);
+        pNext();
+    }
+    function pStop() {
+        P.on = false; P.paused = false; P.tok++; P.qz = null;
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+        pWake(false); pPaint();
+    }
+    /* 3 أسئلة سريعة بعد ما التسجيل يخلص اللفة */
+    function pQuiz() {
+        P.paused = true; P.tok++;
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+        P.qz = { qs: quizFromListen(P.dayN), ans: [] };
+        pPaint();
+    }
+    function pQuizEnd() {
+        if (!P.qz) return;
+        P.qz = null;
+        P.paused = false; P.fails = 0; P.msg = '';
+        P.qi = 0;
+        pPaint();
+        pNext();
+    }
+    function quizFromListen(n) {
+        var items = [], d;
+        for (d = 1; d <= n; d++) { var dd = dayByN(d); if (dd) items = items.concat(dd.items); }
+        var pool = items.slice(), qs = [];
+        for (var i = 0; i < 3 && pool.length > 1; i++) {
+            var pick = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+            var opts = [pick.ar], guard = 0;
+            while (opts.length < 3 && guard++ < 300) {
+                var o = items[Math.floor(Math.random() * items.length)];
+                if (o && o.ar !== pick.ar && opts.indexOf(o.ar) < 0) opts.push(o.ar);
+            }
+            var pos = Math.floor(Math.random() * opts.length);
+            var right = opts.splice(0, 1)[0];
+            opts.splice(pos, 0, right);
+            qs.push({ w: pick.w, opts: opts, ans: pos });
+        }
+        return qs;
+    }
+    function quizHtml() {
+        if (!P.qz) return '';
+        var qs = P.qz.qs, ans = P.qz.ans;
+        var answered = qs.filter(function (q, i) { return ans[i] != null; }).length;
+        var h = '<div class="lqhead">خلصت اللفة · 3 أسئلة سريعة من كلمات ' + (P.dayN === 1 ? 'اليوم' : 'الأيام 1 لـ ' + P.dayN) + '</div>';
+        qs.forEach(function (q, i) {
+            h += '<div class="lq"><p class="lqq">إيه معنى <bdi dir="ltr">' + esc(q.w) + '</bdi>؟</p><div class="lqopts">';
+            q.opts.forEach(function (o, oi) {
+                var cls = 'small';
+                if (ans[i] != null) {
+                    if (oi === q.ans) cls += ' sel';
+                    else if (ans[i] === oi) cls += ' wrong';
+                }
+                h += '<button class="' + cls + '" data-act="lq" data-i="' + i + '" data-o="' + oi + '">' + esc(o) + '</button>';
+            });
+            h += '</div></div>';
+        });
+        if (answered === qs.length && qs.length) {
+            var right = qs.filter(function (q, i) { return ans[i] === q.ans; }).length;
+            h += '<p class="lstat">جبت ' + right + ' من ' + qs.length + ' — التسجيل هيكمل لوحده كمان شوية.</p>';
+        }
+        h += '<div class="bar"><button class="primary small" data-act="lq-done">كمّل التسجيل</button></div>';
+        return h;
+    }
+    function pNext() {
+        if (!P.on || P.paused) return;
+        var q = listenQueue(P.dayN);
+        if (!q.length) { pStop(); return; }
+        if (P.qi >= q.length) {
+            if (!P.loop) { P.msg = 'خلص التسجيل. دوس اسمع لو عايزه تاني.'; pStop(); return; }
+            if (!P.qz) { pQuiz(); return; }
+            P.qi = 0;
+        }
+        var item = q[P.qi++];
+        pPaint();
+        if (!item.t) {
+            setTimeout(function () { if (P.on && !P.paused) pNext(); }, item.g / (P.rate || 1));
+            return;
+        }
+        var tok = ++P.tok;
+        pSay(item.t, tok, function (ok) {
+            P.fails = ok ? 0 : P.fails + 1;
+            if (P.fails >= 4) { P.msg = 'الصوت وقف. دوس اسمع تاني.'; pStop(); return; }
+            setTimeout(function () { if (P.on && !P.paused) pNext(); }, (item.g || 800) / (P.rate || 1));
+        });
+    }
+    function pSay(text, tok, done) {
+        var synth = window.speechSynthesis;
+        if (!synth) { done(false); return; }
+        var finished = false;
+        var str = String(text);
+        var u = new SpeechSynthesisUtterance(str);
+        u.lang = 'en-US';
+        u.rate = P.rate;
+        var v = usVoice();
+        if (v) u.voice = v;
+        var words = str.split(/\s+/).length;
+        var est = Math.max(3000, (words * 520 + str.length * 45) / (P.rate || 1));
+        var wd = setTimeout(function () {
+            if (finished) return;
+            finished = true;
+            try { synth.cancel(); } catch (e) {}
+            if (tok === P.tok) done(false);
+        }, est + 6000);
+        function fin(ok) {
+            if (finished) return;
+            finished = true;
+            clearTimeout(wd);
+            if (tok === P.tok) done(ok);
+        }
+        u.onend = function () { fin(true); };
+        u.onerror = function () { fin(false); };
+        try { synth.speak(u); } catch (e) { fin(false); }
+    }
+
+    /* معاني الكلمات: كلمة كلمة، وكمان كلمات القواعد الصغيرة */
+    var GRAM = {
+        i: 'أنا', am: 'أكون (مع أنا)', is: 'يكون (هو/هي)', are: 'تكون (أنت/هم)', you: 'انت',
+        your: 'بتاعك', my: 'بتاعي', me: 'ـي / أنا', it: 'هو/هي (لغير العاقل)', we: 'احنا', he: 'هو', she: 'هي',
+        they: 'هم', the: 'الـ (أداة تعريف)', a: 'أداة تنكير (واحد)', an: 'أداة تنكير (قبل حرف متحرك)',
+        and: 'و', or: 'أو', not: 'مش / لا', to: 'لـ / إن', in: 'في', on: 'على', at: 'عند / في',
+        of: 'بتاع / من', for: 'عشان', with: 'مع', from: 'من', do: 'بيعمل (فعل مساعد)', does: 'بيعمل (مع هو/هي)',
+        can: 'يقدر', have: 'عنده / يملك', has: 'عنده', what: 'إيه', where: 'فين', when: 'امتى', who: 'مين',
+        why: 'ليه', how: 'إزاي', which: 'أنهي', this: 'ده / دي', that: 'ده / دا', these: 'دول', those: 'دول',
+        there: 'هناك / في', here: 'هنا', very: 'جداً', too: 'كمان / جداً', much: 'كتير', many: 'كتير',
+        some: 'شوية', all: 'كل', more: 'أكتر', now: 'دلوقتي', today: 'النهاردة', tomorrow: 'بكرة',
+        is: 'يكون (هو/هي)', ok: 'تمام', okay: 'تمام', please: 'لو سمحت'
+    };
+    var NAMES = { sara: 'اسم بنت', ali: 'اسم ولد', mostafa: 'اسم ولد' };
+    function wkey(s) {
+        return String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+    var WORDMAP = null;
+    function wordMap() {
+        if (WORDMAP) return WORDMAP;
+        WORDMAP = {};
+        allDays.forEach(function (d) {
+            d.items.forEach(function (it) {
+                var k = wkey(it.w);
+                if (k && !WORDMAP[k]) WORDMAP[k] = { ar: it.ar, day: d.n, full: it.w };
+            });
+        });
+        return WORDMAP;
+    }
+    function wordMeaning(w, line) {
+        var key = wkey(w);
+        if (!key) return '';
+        var m = wordMap();
+        if (m[key]) return '<b>' + esc(w) + '</b> = ' + esc(m[key].ar) + ' <span class="lmeta">(يوم ' + m[key].day + ')</span>';
+        if (GRAM[key]) return '<b>' + esc(w) + '</b> = ' + esc(GRAM[key]) + ' <span class="lmeta">(كلمة أساسية)</span>';
+        if (NAMES[key]) return '<b>' + esc(w) + '</b> = ' + esc(NAMES[key]) + ' <span class="lmeta">(اسم في الدروس)</span>';
+        var hit = null, hitDay = 0;
+        /* الجملة اللي بيتكلمها دلوقتي: معناها هو معنى العبارة المتعلمة */
+        var ln = wkey(line || '');
+        if (ln) {
+            allDays.forEach(function (d) {
+                d.items.forEach(function (it) {
+                    if (hit) return;
+                    if (wkey(it.w) === ln || wkey(it.ex) === ln) { hit = it; hitDay = d.n; }
+                });
+            });
+            if (hit) return '<b>' + esc(w) + '</b> في: <bdi dir="ltr">' + esc(hit.w) + '</bdi> = ' + esc(hit.ar) + ' <span class="lmeta">(يوم ' + hitDay + ')</span>';
+        }
+        /* الكلمة ممكن تكون أول كلمة في عبارة متعلمة: thank -> Thank you */
+        allDays.forEach(function (d) {
+            d.items.forEach(function (it) {
+                if (hit) return;
+                var first = wkey(it.w).split(' ')[0];
+                if (first && first === key) { hit = it; hitDay = d.n; }
+            });
+        });
+        if (hit) return '<b>' + esc(w) + '</b> في: <bdi dir="ltr">' + esc(hit.w) + '</bdi> = ' + esc(hit.ar) + ' <span class="lmeta">(يوم ' + hitDay + ')</span>';
+        allDays.forEach(function (d) {
+            d.items.forEach(function (it) {
+                if (hit) return;
+                var ex = ' ' + wkey(it.ex) + ' ';
+                var wo = ' ' + wkey(it.w) + ' ';
+                if (ex.indexOf(' ' + key + ' ') > -1 || wo.indexOf(' ' + key + ' ') > -1) { hit = it; hitDay = d.n; }
+            });
+        });
+        if (hit) return '<b>' + esc(w) + '</b> جزء من: <bdi dir="ltr">' + esc(hit.w) + '</bdi> = ' + esc(hit.ar) + ' <span class="lmeta">(يوم ' + hitDay + ')</span>';
+        return '<b>' + esc(w) + '</b> — مش من كلمات الدروس.';
+    }
+    function wordSpans(text) {
+        var line = String(text || '');
+        return line.split(/\s+/).filter(Boolean).map(function (w) {
+            var clean = w.replace(/[^A-Za-z']/g, '');
+            return '<button class="lw" data-act="lword" data-w="' + esc(clean) + '" data-l="' + esc(line) + '">' + esc(w) + '</button>';
+        }).join(' ');
+    }
+    function pPaint() {
+        var btn = document.getElementById('listen-toggle');
+        var stat = document.getElementById('listen-stat');
+        var lines = document.getElementById('listen-lines');
+        var card = document.getElementById('listen-card');
+        if (!card) return;
+        if (btn) {
+            btn.textContent = P.qz ? '▶ كمّل التسجيل' : (!P.on ? '▶ اسمع' : (P.paused ? '▶ كمّل' : '⏸ وقف مؤقت'));
+            if (P.on) btn.setAttribute('data-d', String(P.dayN));
+        }
+        var rs = card.querySelectorAll('[data-act="listen-rate"]');
+        for (var i = 0; i < rs.length; i++) {
+            var on = Math.abs(Number(rs[i].getAttribute('data-r')) - P.rate) < 0.02;
+            rs[i].className = 'small' + (on ? ' sel' : '');
+        }
+        var lb = document.getElementById('listen-loop');
+        if (lb) {
+            lb.className = 'small' + (P.loop ? ' sel' : '');
+            lb.textContent = P.loop ? 'تكرار لوحده ✓' : 'تكرار لوحده';
+        }
+        if (stat) {
+            if (P.qz) stat.textContent = 'واقف عند الأسئلة — جاوبهم أو دوس كمّل التسجيل';
+            else if (!P.on) stat.textContent = P.msg || 'مش شغال';
+            else if (P.paused) stat.textContent = 'واقف مؤقت — دوس كمّل';
+            else stat.textContent = 'شغال · كلمات وحوارات ' + (P.dayN === 1 ? 'اليوم' : 'أيام 1 لـ ' + P.dayN) + ' · بيكرر لوحده';
+        }
+        var qz = document.getElementById('listen-quiz');
+        if (qz) {
+            if (P.qz) { qz.hidden = false; qz.innerHTML = quizHtml(); }
+            else { qz.hidden = true; qz.innerHTML = ''; }
+        }
+        if (!lines) return;
+        var q = listenQueue(P.dayN || S.current);
+        var idx = P.qi - 1;
+        var cur = idx >= 0 && q[idx] ? q[idx] : null;
+        var prev = idx > 0 && q[idx - 1] ? q[idx - 1] : null;
+        var next = q[idx + 1] || null;
+        var html = '';
+        if (prev && prev.t) html += '<div class="lline prev">' + wordSpans(prev.t) + '</div>';
+        if (cur && cur.t) html += '<div class="lline on">' + wordSpans(cur.t) + '</div>';
+        if (next && next.t) html += '<div class="lline next">' + wordSpans(next.t) + '</div>';
+        if (!html) html = '<div class="lline next">دوس اسمع، والتسجيل هيمشي لوحده.</div>';
+        lines.innerHTML = html;
+    }
+    function listenCard(day) {
+        var n = day.n;
+        return '<div class="group listen" id="listen-card">' +
+            '<div class="step-head"><span class="step-num">🎧</span><h2>اسمع اليوم كله</h2><span class="chip">إنجليزي بس</span></div>' +
+            '<p class="hint">تسجيل واحد فيه كل اللي اتعلمته: كلمات ' + (n === 1 ? 'النهاردة' : 'كل يوم من 1 لـ ' + n) + ' وجملها، وبعدها الحوارات، كله بالإنجليزي بس من غير عربي. بيكرر لوحده — سيب السماعة وانت نايم. وفي آخر كل لفة 3 أسئلة سريعة. دوس على أي كلمة تحت لو نسيت معناها.</p>' +
+            '<div class="lplay"><button class="primary big" id="listen-toggle" data-act="listen-toggle" data-d="' + n + '">▶ اسمع</button>' +
+            '<button class="small" data-act="listen-stop">إيقاف</button>' +
+            '<button class="small" id="listen-loop" data-act="listen-loop">تكرار لوحده</button></div>' +
+            '<div class="lrates">' +
+            '<button class="small" data-act="listen-rate" data-r="1">عادي</button>' +
+            '<button class="small" data-act="listen-rate" data-r="0.72">بطيء</button>' +
+            '<button class="small" data-act="listen-rate" data-r="0.5">بطيء جداً</button>' +
+            '</div>' +
+            '<p class="lstat" id="listen-stat">مش شغال</p>' +
+            '<div class="llines" id="listen-lines"></div>' +
+            '<div class="lquiz" id="listen-quiz" hidden></div>' +
+            '<div class="lmean" id="listen-mean" hidden></div>' +
+            '</div>';
+    }
+
     /* أغنية اليوم: لينك يوتيوب بيتفتح بره التطبيق */
     function songOf(n) {
         var s = (window.SONG_LINKS || {})[n];
@@ -473,7 +808,7 @@
             return '<div class="group"><p class="panel-label">اليوم ' + day.n + ' من 14</p>' +
                 '<h2>' + esc(day.title) + '</h2><p class="hint">' + esc(day.goal) + '</p>' +
                 '<p class="hint">كل يوم جزء واحد بس: كلمات جديدة، مراجعة كلمات اليوم اللي قبله، وتمرين قصير.</p>' +
-                '<button class="primary" data-act="start" data-d="' + day.n + '">ابدأ</button></div>';
+                '<button class="primary" data-act="start" data-d="' + day.n + '">ابدأ</button></div>' + listenCard(day);
         }
 
         var prev = prevDayOf(day);
@@ -496,6 +831,9 @@
             out += '<div class="group"><div class="callout ok"><b>خلصت اليوم ' + (day.n - 1) + ' ✓</b>' +
                 '<p>فتحتلك اليوم ' + day.n + ' على طول. ابدأ من الكلمات.</p></div></div>';
         }
+
+        /* وضع السماع: تسجيل اليوم كله */
+        out += listenCard(day);
 
         /* 1 - كلمات النهاردة */
         out += '<div class="group blk b1"><div class="step-head"><span class="step-num">1</span><h2>كلمات النهاردة</h2><span class="chip">كلمات جديدة</span></div>' +
@@ -613,7 +951,7 @@
 
         /* التقرير */
         out += '<div class="agent"><p class="agent-title">خلصت النهاردة؟</p>' +
-            '<p class="hint">دوس الزرار ده، هيفتح واتساب على شات المدرس والرسالة مكتوبة جاهزة: اليوم، الكلمات اللي غلطت فيها، اللي كتبته، والساعة. دوس إرسال بس. ' +
+            '<p class="hint">دوس الزرار ده، هيبعت للمدرس: اليوم واسمه، الكلمات اللي غلطت فيها، اللي كتبته، والساعة. ' +
             'خطوات ' + t.nDone + ' من 4 · اختبار ' + t.qRight + ' من ' + t.qs.length + '</p>' +
             '<div class="bar"><button class="primary dayfinish" data-act="day-send" data-d="' + day.n + '">خلصت اليوم — ابعت</button></div>' +
             '<div class="bar"><button class="small" data-act="copy" data-d="' + day.n + '">انسخ التقرير</button></div>' +
@@ -1150,6 +1488,7 @@
             '<footer>التطبيق مش بديل عن الكلام مع ناس حقيقية.</footer>' +
             '</div></div>';
         addSpeedButtons();
+        pPaint();
     }
 
     /* ---------- الأحداث ---------- */
@@ -1163,6 +1502,47 @@
         var act = el.getAttribute('data-act');
         var day = dayByN(S.current) || allDays[0];
         U.msg = '';
+
+        /* أي زرار نطق تاني بيوقف وضع السماع */
+        if (P.on && (act === 'say' || act === 'sayall' || act === 'dlgall' || act === 'chatall' || act === 'mlgall' || act === 'say-stop')) pStop();
+
+        if (act === 'listen-toggle') {
+            if (P.qz) { pQuizEnd(); return; }
+            if (!P.on) pStart(Number(el.getAttribute('data-d')) || day.n);
+            else if (P.paused) pResume();
+            else pPause();
+            return;
+        }
+        if (act === 'listen-stop') { pStop(); return; }
+        if (act === 'listen-rate') {
+            var nr = Number(el.getAttribute('data-r')) || 1;
+            P.rate = nr; saveListen();
+            if (P.on && !P.paused && !P.qz) {
+                P.tok++;
+                try { window.speechSynthesis.cancel(); } catch (e) {}
+                if (P.qi > 0) P.qi--;
+                pNext();
+            } else pPaint();
+            return;
+        }
+        if (act === 'listen-loop') { P.loop = !P.loop; saveListen(); pPaint(); return; }
+        if (act === 'lword') {
+            U2.lw = el.getAttribute('data-w');
+            var mb = document.getElementById('listen-mean');
+            if (mb) { mb.hidden = false; mb.innerHTML = wordMeaning(U2.lw, el.getAttribute('data-l')); }
+            return;
+        }
+        if (act === 'lq') {
+            if (!P.qz) return;
+            var lqi = Number(el.getAttribute('data-i')), lqo = Number(el.getAttribute('data-o'));
+            if (P.qz.ans[lqi] != null) return;
+            P.qz.ans[lqi] = lqo;
+            pPaint();
+            var lqAll = P.qz.qs.every(function (q, i) { return P.qz.ans[i] != null; });
+            if (lqAll) setTimeout(function () { if (P.qz) pQuizEnd(); }, 4000);
+            return;
+        }
+        if (act === 'lq-done') { pQuizEnd(); return; }
 
         if (act === 'start') {
             S.started[el.getAttribute('data-d')] = true; save('started'); rerender(); return;
@@ -1210,6 +1590,7 @@
             if (dn < allDays.length) {
                 S.current = dn + 1; save('current');
                 S.started[dn + 1] = true; save('started');
+                if (P.on) pStart(dn + 1);
             }
             rerender(); return;
         }
@@ -1290,6 +1671,7 @@
         if (act === 'day') {
             S.current = Number(el.getAttribute('data-d')); save('current');
             U.dlg = {}; U.oldReveal = false; U.mixReveal = {};
+            if (P.on) pStart(S.current);
             if (location.hash && location.hash !== '#/' && location.hash !== '') location.hash = '#/';
             rerender(); return;
         }
@@ -1471,7 +1853,7 @@
         function done() {
             (S.outbox || []).forEach(function (o) { if (o.kind === 'report' && o.day === n) o.status = 'sent'; });
             save('outbox');
-            U.msg = 'فاتح واتساب على شات المدرس والرسالة جاهزة. دوس إرسال وهيوصلني.';
+            U.msg = 'اتبعت. هتلاقيه في واتساب، والتصحيح هيجيلك هناك.';
             rerender();
         }
         function keep() {
@@ -1479,20 +1861,11 @@
             rerender();
         }
         if (navigator.onLine === false) { keep(); return; }
-        openWa(payload);
-        done();
-    }
-
-    /* لينك واتساب على شات المدرس، والرسالة مكتوبة جاهزة */
-    function waUrl(text) {
-        return 'https://wa.me/16506401551?text=' + encodeURIComponent(text);
-    }
-    function openWa(text) {
-        var a = document.createElement('a');
-        a.href = waUrl(text); a.target = '_blank'; a.rel = 'noopener';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
+        if (navigator.share) {
+            navigator.share({ title: 'اليوم ' + n, text: payload }).then(done, keep);
+        } else {
+            copyText(payload).then(done, keep);
+        }
     }
 
     function copyText(text) {
@@ -1535,7 +1908,14 @@
         }
     });
 
-    window.addEventListener('hashchange', function () { try { window.speechSynthesis.cancel(); } catch (e) {} U.msg = ''; U.msg4 = ''; U.justDone = -1; render(); });
+    window.addEventListener('pagehide', function () { pWake(false); });
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden && P.on && !P.paused) {
+            pWake(true);
+            try { window.speechSynthesis.resume(); } catch (e) {}
+        }
+    });
+    window.addEventListener('hashchange', function () { if (!P.on) { try { window.speechSynthesis.cancel(); } catch (e) {} } U.msg = ''; U.msg4 = ''; U.justDone = -1; render(); });
     window.addEventListener('online', function () { rerender(); });
 
     /* تثبيت */
