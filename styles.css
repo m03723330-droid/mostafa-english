@@ -232,3 +232,31 @@ button.mini { min-height: 30px; padding: 4px 10px; font-size: 12px; }
 /* زرار خلصت اليوم: واحد واضح في آخر الصفحة */
 .agent .bar{justify-self:stretch;width:100%}
 .agent .bar .dayfinish{width:100%;padding:16px 18px;font-size:18px;border-radius:16px;font-weight:700}
+
+/* ===== وضع السماع: تسجيل اليوم كله بالإنجليزي بس ===== */
+.listen { border: 1px solid rgba(34, 230, 255, 0.4); background: linear-gradient(180deg, rgba(34, 230, 255, 0.10), rgba(34, 230, 255, 0.02)); border-radius: 16px; padding: 14px; margin: 12px 0; }
+.listen .step-head { align-items: center; }
+.listen .step-num { font-size: 18px; }
+.listen .lplay { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 12px 0 10px; }
+.listen button.big { min-height: 56px; padding: 10px 24px; font-size: 18px; font-weight: 800; border-radius: 14px; }
+.listen .lrates { display: flex; gap: 8px; flex-wrap: wrap; }
+.listen .lrates button { border-radius: 999px; }
+.listen .lstat { color: var(--teal); font-size: 13px; margin: 10px 0 0; }
+.listen .llines { margin-top: 10px; display: grid; gap: 6px; min-height: 30px; }
+.listen .lline { direction: ltr; text-align: left; color: #cfeaff; line-height: 1.55; }
+.listen .lline.prev { opacity: 0.4; font-size: 13px; }
+.listen .lline.on { opacity: 1; font-size: 20px; font-weight: 800; color: #fff; }
+.listen .lline.next { opacity: 0.55; font-size: 15px; }
+.listen button.lw { background: none; border: 0; padding: 0 1px; margin: 0; color: inherit; font: inherit; min-height: 0; height: auto; border-radius: 4px; text-decoration: underline dotted rgba(34, 230, 255, 0.45); text-underline-offset: 4px; }
+.listen button.lw:active { color: var(--teal); background: rgba(34, 230, 255, 0.12); }
+.listen .lmean { margin-top: 10px; border-top: 1px dashed rgba(34, 230, 255, 0.3); padding-top: 10px; color: #fff; font-size: 15px; line-height: 1.6; }
+.listen .lmean b { color: var(--teal); }
+.listen .lmeta { color: var(--ink2); font-size: 12px; }
+.listen .lquiz { margin-top: 12px; border-top: 1px dashed rgba(34, 230, 255, 0.3); padding-top: 10px; display: grid; gap: 10px; }
+.listen .lqhead { color: var(--teal); font-weight: 800; font-size: 14px; }
+.listen .lqq { margin: 0 0 8px; font-weight: 700; }
+.listen .lqopts { display: flex; flex-wrap: wrap; gap: 8px; }
+.listen .lqopts button { border-radius: 12px; }
+.listen button.wrong { border-color: var(--red); color: var(--red); }
+.listen .lquiz[hidden], .listen .lmean[hidden] { display: none !important; }
+.listen .llines { min-height: 0; }
