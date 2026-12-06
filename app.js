@@ -902,6 +902,23 @@
     }
     function prevDayOf(day) { return day.n > 1 ? dayByN(day.n - 1) : null; }
 
+    function videoCard(day) {
+        var v = (window.VIDEOS || {})[day.n];
+        if (!v) return '';
+        var rv = window.REVIEW_VIDEO;
+        var out = '<div class="group" id="video-card"><div class="step-head"><h2>فيديو اليوم</h2><span class="chip">اتفرج</span></div>' +
+            '<p class="hint">ده أقرب فيديو لقيتـه لموضوع النهاردة، مش درس كامل ومش مطلوب منك تفهم كل كلمة فيه. اتفرج عليه وانت مرتاح، ولو حسيت إنه صعب سيبك منه.</p>' +
+            '<div class="callout"><b>فيديو موضوع النهاردة</b><p class="hint">' + esc(v.title) + '</p>' +
+            '<div class="bar"><a class="link" href="https://www.youtube.com/watch?v=' + esc(v.id) + '" target="_blank" rel="noopener noreferrer">' +
+            '<button class="primary">شغّله على يوتيوب</button></a></div></div>';
+        if (rv) {
+            out += '<div class="callout"><b>مراجعة لكل اللي فات</b><p class="hint">' + esc(rv.title) + ' — فيديو طويل فيه حاجات من كل اللي اتعلمته. مش لازم تخلصه مرة واحدة.</p>' +
+                '<div class="bar"><a class="link" href="https://www.youtube.com/watch?v=' + esc(rv.id) + '" target="_blank" rel="noopener noreferrer">' +
+                '<button class="small">شغّل المراجعة</button></a></div></div>';
+        }
+        return out + '</div>';
+    }
+
     function readCard(day) {
         var r = (window.READS || {})[day.n];
         if (!r) return '';
@@ -1067,13 +1084,14 @@
         /* القراية */
         out += readCard(day);
 
+        /* فيديو اليوم */
+        out += videoCard(day);
+
         /* حاجات زيادة، اختياري */
-        var vid = (steps[day.n] && steps[day.n].watch && steps[day.n].watch.url) || '';
         out += '<div class="group"><p class="panel-label">حاجات زيادة (اختياري)</p>' +
             '<p class="hint">مش جزء من اليوم. افتحها لو عايز تسمع أو تتكلم أكتر.</p><div class="bar">' +
             '<a class="link" href="#/dialog"><button class="small">حوار النهاردة</button></a>' +
             '<a class="link" href="#/chat"><button class="small">دردشة النهاردة</button></a>' +
-            (vid ? '<a class="link" href="' + esc(vid) + '" target="_blank" rel="noopener"><button class="small">فيديو النهاردة</button></a>' : '') +
             '</div></div>';
 
         /* التقرير */
