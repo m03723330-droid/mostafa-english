@@ -529,6 +529,44 @@
     function stepKey(n, b) { return 'd' + n + '-b' + b; }
     function dayByN(n) { for (var i = 0; i < allDays.length; i++) if (allDays[i].n === n) return allDays[i]; return null; }
 
+    /* ---------- المستويات والأجزاء ---------- */
+    function partsList() { return window.PARTS || []; }
+    function partFor(n) {
+        var ps = partsList();
+        for (var i = 0; i < ps.length; i++) if (ps[i].built && n >= ps[i].from && n <= ps[i].to) return ps[i];
+        return null;
+    }
+    function dayDone(dn) {
+        return [1, 2, 3, 4].every(function (b) { return S.done[stepKey(dn, b)]; });
+    }
+    function partOpen(p) {
+        if (!p || !p.built) return false;
+        if (p.from <= 1) return true;
+        for (var d = 1; d < p.from; d++) if (!dayDone(d)) return false;
+        return true;
+    }
+    function dayOpen(n) { var p = partFor(n); return p ? partOpen(p) : false; }
+    function dayInPart(n) { var p = partFor(n); return p ? (n - p.from + 1) : n; }
+    function partDayCount(p) { return p ? (p.to - p.from + 1) : 14; }
+    function partLabel(n) {
+        var p = partFor(n);
+        if (!p) return '';
+        return p.name + ' · الجزء ' + p.part + ' · ' + p.title;
+    }
+    function lockedPanel(day) {
+        var p = partFor(day.n);
+        var ps = partsList(), prev = null, i;
+        for (i = 0; i < ps.length; i++) if (ps[i].to === (p ? p.from - 1 : 0)) prev = ps[i];
+        var left = 0;
+        if (prev) { for (var d = prev.from; d <= prev.to; d++) if (!dayDone(d)) left++; }
+        return '<div class="group"><p class="panel-label">' + esc(partLabel(day.n)) + '</p>' +
+            '<h2>الجزء ده لسه مقفول</h2>' +
+            '<p class="hint">الجزء ' + (p ? p.part : '') + ' بيفتح لوحده لما تخلص كل أيام الجزء اللي قبله' +
+            (prev ? ' (فاضلك ' + left + ' يوم في ' + prev.name + ' · الجزء ' + prev.part + ')' : '') + '.</p>' +
+            '<p class="hint">خلص اللي إنت فيه الأول، والجزء ده هيفتح لوحده. محتاج تبدأ من غير ما تستنى؟ ابدأ أي يوم لسه مخلصتوش.</p>' +
+            '<div class="bar"><a class="link" href="#/plan"><button class="primary">شوف خطتك</button></a></div></div>';
+    }
+
     /* ---------- جمل النطق والكتابة ---------- */
     function pairItems(day) {
         var pr = (window.SAYPR || {})[day.n] || [];
@@ -804,8 +842,10 @@
     function lessonPage() {
         var day = dayByN(S.current) || allDays[0];
         var t = todayState(day);
+        if (!dayOpen(day.n)) return lockedPanel(day);
         if (!S.started[day.n]) {
-            return '<div class="group"><p class="panel-label">اليوم ' + day.n + ' من 14</p>' +
+            return '<div class="group"><p class="panel-label">' + esc(partLabel(day.n)) + '</p>' +
+                '<p class="panel-label">اليوم ' + dayInPart(day.n) + ' من ' + partDayCount(partFor(day.n)) + '</p>' +
                 '<h2>' + esc(day.title) + '</h2><p class="hint">' + esc(day.goal) + '</p>' +
                 '<p class="hint">كل يوم جزء واحد بس: كلمات جديدة، مراجعة كلمات اليوم اللي قبله، وتمرين قصير.</p>' +
                 '<button class="primary" data-act="start" data-d="' + day.n + '">ابدأ</button></div>' + listenCard(day);
@@ -820,11 +860,11 @@
         var doneDays = finishedDays().length;
         var pct = Math.round(doneDays / allDays.length * 100);
         out += '<div class="group hero"><div class="hero-top"><div class="avatar" title="مصطفى" aria-label="مصطفى">م</div><div class="hero-txt">' +
-            '<p class="day-of">اليوم ' + day.n + ' من 14</p>' +
+            '<p class="day-of">' + esc(partLabel(day.n)) + ' · اليوم ' + dayInPart(day.n) + ' من ' + partDayCount(partFor(day.n)) + '</p>' +
             '<h2>' + esc(day.title) + '</h2>' +
             '<p class="hint">' + esc(day.goal) + '</p></div></div>' +
             '<div class="pbar"><span style="width:' + pct + '%"></span></div>' +
-            '<p class="hero-note">خلصت ' + doneDays + ' يوم من 14' + (prev ? ' · النهاردة: كلمات جديدة + مراجعة يوم ' + prev.n + ' + تمرين + كتابة' : ' · النهاردة: كلمات جديدة + تمرين + كتابة') +
+            '<p class="hero-note">خلصت ' + doneDays + ' يوم من ' + allDays.length + + (prev ? ' · النهاردة: كلمات جديدة + مراجعة يوم ' + prev.n + ' + تمرين + كتابة' : ' · النهاردة: كلمات جديدة + تمرين + كتابة') +
             (mistakeWords().length ? ' · غلطات بتتراجع: ' + mistakeWords().length : '') + '</p></div>';
 
         if (U.justDone > 0 && U.justDone === day.n - 1) {
@@ -1419,15 +1459,23 @@
     }
 
     function planPage() {
-        var out = '<div class="group"><h2>خطتك</h2><p class="hint">14 يوم، كل يوم 4 خطوات. خلّص يوم وافتح اللي بعده.</p><div class="rows">';
+        var out = '<div class="group"><h2>خطتك</h2><p class="hint">كل جزء 14 يوم، وكل يوم 4 خطوات. خلّص يوم وافتح اللي بعده، وخلّص الجزء كله ويفتح اللي بعده لوحده.</p><div class="rows">';
         var mileByEnd = {};
         milestones().forEach(function (m) { mileByEnd[m.end] = m; });
+        var lastPart = null;
         allDays.forEach(function (d) {
+            var pp = partFor(d.n);
+            if (pp && pp !== lastPart) {
+                lastPart = pp;
+                out += '<div class="row"><span class="num">🎧</span><span class="name"><b>' + esc(pp.name) + ' · الجزء ' + pp.part + ' · ' + esc(pp.title) + '</b></span>' +
+                    '<span class="detail">' + (partOpen(pp) ? 'مفتوح' : 'مقفول') + '</span></div>';
+            }
             var dDone = [1, 2, 3, 4].every(function (b) { return S.done[stepKey(d.n, b)]; });
             var now = d.n === S.current;
-            out += '<div class="row row-day' + (dDone ? ' done' : '') + (now ? ' now' : '') + '" data-act="day" data-d="' + d.n + '">' +
-                '<span class="num">' + (dDone ? '✓' : d.n) + '</span><span class="name">' + esc(d.title) + (now ? ' <span class="chip">دلوقتي</span>' : '') + '</span>' +
-                '<span class="detail">' + esc(day_goal_safe(d)) + '</span></div>';
+            var open = dayOpen(d.n);
+            out += '<div class="row row-day' + (dDone ? ' done' : '') + (now ? ' now' : '') + (open ? '' : ' locked') + '"' + (open ? ' data-act="day" data-d="' + d.n + '"' : '') + '>' +
+                '<span class="num">' + (open ? (dDone ? '✓' : dayInPart(d.n)) : '🔒') + '</span><span class="name">' + esc(d.title) + (now ? ' <span class="chip">دلوقتي</span>' : '') + '</span>' +
+                '<span class="detail">' + esc(open ? day_goal_safe(d) : 'يفتح بعد الجزء اللي قبله') + '</span></div>';
             var mm2 = mileByEnd[d.n];
             if (mm2) {
                 var mo = mileOpen(mm2), md = !!S.mile[mm2.k];
@@ -1669,7 +1717,9 @@
             save('video'); rerender(); return;
         }
         if (act === 'day') {
-            S.current = Number(el.getAttribute('data-d')); save('current');
+            var dTarget = Number(el.getAttribute('data-d'));
+            if (!dayOpen(dTarget)) { U.msg = 'الجزء ده لسه مقفول. خلص أيام الجزء اللي قبله الأول.'; rerender(); return; }
+            S.current = dTarget; save('current');
             U.dlg = {}; U.oldReveal = false; U.mixReveal = {};
             if (P.on) pStart(S.current);
             if (location.hash && location.hash !== '#/' && location.hash !== '') location.hash = '#/';
