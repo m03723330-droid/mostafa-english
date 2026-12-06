@@ -423,10 +423,12 @@
             '<button class="small" data-act="listen-stop">إيقاف</button>' +
             '<button class="small" id="listen-loop" data-act="listen-loop">تكرار لوحده</button></div>' +
             '<div class="lrates">' +
+            '<button class="small" data-act="listen-rate" data-r="1.25">سريع</button>' +
             '<button class="small" data-act="listen-rate" data-r="1">عادي</button>' +
             '<button class="small" data-act="listen-rate" data-r="0.72">بطيء</button>' +
             '<button class="small" data-act="listen-rate" data-r="0.5">بطيء جداً</button>' +
             '</div>' +
+            '<p class="hint">"عادي" كلام واضح. "سريع" دي سرعة الإنجليزي الحقيقي زي الأفلام والشغل — اسمعه كده لما تحس إن العادي بقى سهل عليك.</p>' +
             '<p class="lstat" id="listen-stat">مش شغال</p>' +
             '<div class="llines" id="listen-lines"></div>' +
             '<div class="lquiz" id="listen-quiz" hidden></div>' +
@@ -850,7 +852,7 @@
     function dayReport(n) {
         var d = dayByN(n) || allDays[0];
         var L = [];
-        L.push('خلصت اليوم ' + n + ' من 14 — ' + d.title);
+        L.push('خلصت اليوم ' + dayInPart(n) + ' من ' + partDayCount(partFor(n)) + ' (يوم ' + n + ' في البرنامج) — ' + d.title);
         var bad = S.daywrong[n] || {};
         var words = Object.keys(bad).map(function (w) { return w + (bad[w] > 1 ? ' (' + bad[w] + ' مرات)' : ''); });
         L.push('كلمات غلطت فيها: ' + (words.length ? words.join(' / ') : 'مفيش'));
@@ -925,7 +927,7 @@
             '<h2>' + esc(day.title) + '</h2>' +
             '<p class="hint">' + esc(day.goal) + '</p></div></div>' +
             '<div class="pbar"><span style="width:' + pct + '%"></span></div>' +
-            '<p class="hero-note">خلصت ' + doneDays + ' يوم من ' + allDays.length + + (prev ? ' · النهاردة: كلمات جديدة + مراجعة يوم ' + prev.n + ' + تمرين + كتابة' : ' · النهاردة: كلمات جديدة + تمرين + كتابة') +
+            '<p class="hero-note">خلصت ' + doneDays + ' يوم من ' + allDays.length + (prev ? ' · النهاردة: كلمات جديدة + مراجعة يوم ' + prev.n + ' + تمرين + كتابة' : ' · النهاردة: كلمات جديدة + تمرين + كتابة') +
             (mistakeWords().length ? ' · غلطات بتتراجع: ' + mistakeWords().length : '') + '</p></div>';
 
         if (U.justDone > 0 && U.justDone === day.n - 1) {
@@ -1022,7 +1024,7 @@
             '<p class="hint">اكتب كل اللي اتعلمته في اليوم ده، جملة ورا جملة، زي ما بتحكي لحد. مش لازم تكون صح 100%، انا اللي هصححهالك.</p>' +
             '<textarea class="big" data-w="alltext" data-d="' + day.n + '" placeholder="مرحبا اسمي مصطفى انا من مصر عندي اخ واحد ...">' + esc(allTxt) + '</textarea>' +
             '<div class="bar"><button class="primary" data-act="sendall" data-d="' + day.n + '">ابعت اللي كتبته</button></div>' +
-            '<p class="hint">' + (day.n < allDays.length ? 'لما تخلص النهاردة، انزل لآخر الصفحة ودوس "خلصت اليوم — ابعت".' : 'ده آخر يوم في الـ 14.') + '</p>' +
+            '<p class="hint">' + (day.n < allDays.length ? 'لما تخلص النهاردة، انزل لآخر الصفحة ودوس "خلصت اليوم — ابعت".' : 'ده آخر يوم في الجزء ده.') + '</p>' +
             (pend.length ? '<div class="callout"><b>عندك كلام محفوظ لسه ما اتبعتش</b><p>محفوظ على الموبايل، مش هيضيع. دوس الزرار وهيتحط في الواتساب.</p>' +
                 '<div class="bar"><button class="primary" data-act="resend">ابعت المحفوظ</button></div></div>' : '') +
             '<p class="sent">' + esc(U.msg4) + '</p></div>';
@@ -1063,9 +1065,10 @@
 
     function dialogPage() {
         var day = dayByN(S.current) || allDays[0];
-        var out = '<div class="group"><p class="panel-label">اليوم ' + day.n + ' من 14</p><h2>حوار النهاردة</h2>' +
+        var out = '<div class="group"><p class="panel-label">' + esc(partLabel(day.n)) + ' · اليوم ' + dayInPart(day.n) + ' من ' + partDayCount(partFor(day.n)) + '</p><h2>حوار النهاردة</h2>' +
             '<p class="hint">جمل قصيرة من كلمات النهاردة. قول ردك بصوتك الأول، وبعدين اسمع الرد.</p>' +
-            '<div class="bar"><button class="say" data-act="dlgall" data-r="1" data-n="' + day.n + '">عادي</button>' +
+            '<div class="bar"><button class="say" data-act="dlgall" data-r="1.2" data-n="' + day.n + '">سريع</button>' +
+            '<button class="say" data-act="dlgall" data-r="1" data-n="' + day.n + '">عادي</button>' +
             '<button class="say slow" data-act="dlgall" data-r="0.55" data-n="' + day.n + '">بطيء</button>' +
             '<button class="small" data-act="say-stop">إيقاف</button></div>';
         day.dialog.forEach(function (l, i) {
@@ -1244,8 +1247,9 @@
             '<p class="hint">زي دردشة حقيقية: التطبيق يسأل، وانت تجاوب بصوت عالي، وبعدين تسمع الرد وتشوفه. ' + pairs.length + ' تبادل، وكل كلمة منهم من كلمات النهاردة.</p>' +
             '<div class="facts"><div class="fact"><span>وصلت</span><span>' + shown + ' من ' + pairs.length + '</span></div>' +
             '<div class="fact"><span>الحالة</span><span>' + (shown >= pairs.length ? 'خلصتها ✓' : 'شغالة') + '</span></div></div>' +
-            '<div class="bar"><button class="say" data-act="chatall" data-r="1" data-n="' + day.n + '">اسمع الدردشة عادي</button>' +
-            '<button class="say slow" data-act="chatall" data-r="0.55" data-n="' + day.n + '">اسمع الدردشة بطيء</button>' +
+            '<div class="bar"><button class="say" data-act="chatall" data-r="1.2" data-n="' + day.n + '">الدردشة سريع</button>' +
+            '<button class="say" data-act="chatall" data-r="1" data-n="' + day.n + '">الدردشة عادي</button>' +
+            '<button class="say slow" data-act="chatall" data-r="0.55" data-n="' + day.n + '">الدردشة بطيء</button>' +
             '<button class="small" data-act="say-stop">إيقاف</button></div></div>';
         out += '<div class="group chat">';
         pairs.forEach(function (p, i) {
@@ -1359,7 +1363,8 @@
             return out;
         }
         out += '<div class="group"><h2>حوار المراجعة</h2><p class="hint">' + (pairs.length * 2) + ' جمل من الأيام ' + m.start + ' - ' + m.end + '. اسمعهم عادي وبطيء، وبعدين قولهم بصوتك.</p>' +
-            '<div class="bar"><button class="say" data-act="mlgall" data-r="1" data-k="' + m.k + '">الحوار عادي</button>' +
+            '<div class="bar"><button class="say" data-act="mlgall" data-r="1.2" data-k="' + m.k + '">الحوار سريع</button>' +
+            '<button class="say" data-act="mlgall" data-r="1" data-k="' + m.k + '">الحوار عادي</button>' +
             '<button class="say slow" data-act="mlgall" data-r="0.55" data-k="' + m.k + '">الحوار بطيء</button>' +
             '<button class="small" data-act="say-stop">إيقاف</button></div>';
         pairs.forEach(function (p) {
