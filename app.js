@@ -492,7 +492,7 @@
         drill: 'en.drill.v1', recap: 'en.recap.v1', speak: 'en.speak.v1', write: 'en.write.v1',
         mile: 'en.mile.v1', mileq: 'en.mileq.v1', chat: 'en.chat.v1',
         alltext: 'en.alltext.v1', outbox: 'en.outbox.v1', mistakes: 'en.mistakes.v1',
-        daywrong: 'en.daywrong.v1'
+        daywrong: 'en.daywrong.v1', read: 'en.read.v1'
     };
     function read(k, def) {
         try { var v = localStorage.getItem(k); return v == null ? def : JSON.parse(v); } catch (e) { return def; }
@@ -507,7 +507,7 @@
         speak: read(K.speak, {}), write: read(K.write, {}),
         mile: read(K.mile, {}), mileq: read(K.mileq, {}), chat: read(K.chat, {}),
         alltext: read(K.alltext, {}), outbox: read(K.outbox, []), mistakes: read(K.mistakes, {}),
-        daywrong: read(K.daywrong, {})
+        daywrong: read(K.daywrong, {}), read: read(K.read, {})
     };
     function save(name) { write(K[name], S[name]); }
 
@@ -902,6 +902,27 @@
     }
     function prevDayOf(day) { return day.n > 1 ? dayByN(day.n - 1) : null; }
 
+    function readCard(day) {
+        var r = (window.READS || {})[day.n];
+        if (!r) return '';
+        var st = S.read[day.n] || {};
+        var out = '<div class="group" id="read-card"><div class="step-head"><h2>اقرا حكاية صغيرة</h2><span class="chip">قراية قصيرة</span></div>' +
+            '<p class="hint">نص قصير كله كلمات اتعلمتها قبل كده. اقراه بصوتك الأول، وبعدين اسمعه أو شوف الترجمة، وجاوب سؤال واحد.</p>' +
+            '<p class="rtext" dir="ltr">' + esc(r.en) + '</p>' +
+            '<div class="bar"><button class="say" data-act="say" data-t="' + esc(r.en) + '">اسمعها</button>' +
+            '<button class="small' + (st.ar ? ' sel' : '') + '" data-act="read-ar">' + (st.ar ? 'اخفي الترجمة' : 'وريني الترجمة') + '</button></div>' +
+            (st.ar ? '<p class="rar" dir="rtl">' + esc(r.ar) + '</p>' : '') +
+            '<div class="quiz"><p class="quiz-q" dir="ltr">' + esc(r.q) + '</p><div class="opts">';
+        r.opts.forEach(function (o, i) {
+            var cls = 'opt';
+            if (st.ans != null) cls += (i === r.ans ? ' ok' : (i === st.ans ? ' no' : ''));
+            out += '<button class="' + cls + '" data-act="read-opt" data-n="' + day.n + '" data-o="' + i + '">' + esc(o) + '</button>';
+        });
+        out += '</div>';
+        if (st.ans != null) out += (st.ans === r.ans ? '<p class="ok-txt">صح</p>' : '<p class="no-txt">لأ. الإجابة الصح: ' + esc(r.opts[r.ans]) + '</p>');
+        return out + '</div></div>';
+    }
+
     function lessonPage() {
         var day = dayByN(S.current) || allDays[0];
         var t = todayState(day);
@@ -1042,6 +1063,9 @@
 
         /* الأغنية */
         out += songCard('أغنية اليوم', songOf(day.n), 'الأغنية دي فيها بعض كلمات النهاردة، مش كلها.');
+
+        /* القراية */
+        out += readCard(day);
 
         /* حاجات زيادة، اختياري */
         var vid = (steps[day.n] && steps[day.n].watch && steps[day.n].watch.url) || '';
@@ -1870,6 +1894,18 @@
             }
             rerender();
             return;
+        }
+        if (act === 'read-ar') {
+            var rn = (dayByN(S.current) || allDays[0]).n;
+            S.read[rn] = S.read[rn] || {};
+            S.read[rn].ar = !S.read[rn].ar;
+            save('read'); rerender(); return;
+        }
+        if (act === 'read-opt') {
+            var rn2 = Number(el.getAttribute('data-n')), ro = Number(el.getAttribute('data-o'));
+            S.read[rn2] = S.read[rn2] || {};
+            if (S.read[rn2].ans == null) { S.read[rn2].ans = ro; save('read'); }
+            rerender(); return;
         }
         if (act === 'mic') {
             srListen(el.getAttribute('data-k'), el.getAttribute('data-t'));
