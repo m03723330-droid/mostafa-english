@@ -509,7 +509,7 @@
     };
     function save(name) { write(K[name], S[name]); }
 
-    var U = { dlg: {}, oldReveal: false, mixReveal: {}, revReveal: false, msg: '', msg4: '', drillPeek: -1, justDone: -1 };
+    var U = { dlg: {}, oldReveal: false, mixReveal: {}, revReveal: false, msg: '', msg4: '', drillPeek: -1, justDone: -1, sr: null };
 
     /* ---------- قواعد المراجعة ---------- */
     var INTERVALS = [1, 2, 4, 7, 10];
@@ -598,6 +598,67 @@
         if (a.replace(/\bi am\b/g, "i'm") === b) return true;
         return false;
     }
+    /* ---------- النطق: مقارنة اللي اتسمع بالجملة ---------- */
+    function srSupported() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
+    function sayScore(heard, target) {
+        if (enOk(heard, target)) return { ok: true, ratio: 1, miss: [] };
+        var hw = normEn(heard).split(' ').filter(Boolean);
+        var tw = normEn(target).split(' ').filter(Boolean);
+        if (!tw.length) return { ok: false, ratio: 0, miss: [] };
+        var pool = hw.slice(), miss = [];
+        tw.forEach(function (w) {
+            var i = pool.indexOf(w);
+            if (i > -1) pool.splice(i, 1); else miss.push(w);
+        });
+        var ratio = (tw.length - miss.length) / tw.length;
+        return { ok: ratio >= 0.7 && miss.length <= 1, ratio: ratio, miss: miss };
+    }
+    function srErrText(e) {
+        if (e === 'not-allowed' || e === 'service-not-allowed') return 'الميكروفون مقفول من المتصفح. افتح الصلاحية من إعدادات الموقع وجرب تاني.';
+        if (e === 'no-speech') return 'مسعتش حاجة. قرّب الميكروفون وقولها تاني.';
+        if (e === 'audio-capture') return 'مفيش ميكروفون شغال.';
+        if (e === 'network') return 'المتصفح مش قادر يوصل لخدمة الكلام. جرب على نت أحسن.';
+        return 'مش عارف أسمعك دلوقتي. جرب تاني.';
+    }
+    var SR = null;
+    function srListen(k, target) {
+        var Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!Ctor) return;
+        try { if (SR) { SR.onresult = null; SR.onerror = null; SR.onend = null; SR.abort(); } } catch (e) {}
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+        if (P.on) pStop();
+        var r = new Ctor();
+        r.lang = 'en-US'; r.interimResults = false; r.continuous = false; r.maxAlternatives = 5;
+        var done = false;
+        function finish(o) {
+            done = true;
+            o.k = k; o.listening = false;
+            U.sr = o;
+            if (o.ok) {
+                var stx = isSpeakMode() ? S.speak : S.write;
+                var cur = stx[k] || { text: '', ok: false, tried: false };
+                cur.said = true; stx[k] = cur;
+                save(isSpeakMode() ? 'speak' : 'write');
+            }
+            rerender();
+        }
+        r.onresult = function (ev) {
+            var res = ev.results[0], best = null;
+            for (var i = 0; i < res.length; i++) {
+                var t = res[i].transcript || '';
+                var sc = sayScore(t, target);
+                if (!best || sc.ratio > best.ratio) { best = sc; best.heard = t; }
+            }
+            finish({ heard: (best && best.heard) || '', ok: !!(best && best.ok), miss: (best && best.miss) || [] });
+        };
+        r.onerror = function (e) { finish({ heard: '', ok: false, miss: [], err: (e && e.error) || 'error' }); };
+        r.onend = function () { SR = null; if (!done) finish({ heard: '', ok: false, miss: [], err: 'no-speech' }); };
+        SR = r;
+        U.sr = { k: k, listening: true };
+        try { r.start(); } catch (e) { SR = null; U.sr = { k: k, heard: '', ok: false, miss: [], err: 'error', listening: false }; }
+        rerender();
+    }
+
     function arOk(input, target) {
         var a = normAr(input), b = normAr(target);
         if (!a) return false;
@@ -1379,7 +1440,7 @@
         var isSpeak = mode === 'speak';
         var title = isSpeak ? 'اتكلم' : 'اكتب';
         var intro = isSpeak
-            ? 'قول الجملة بصوت عالي الأول، وبعدين اكتبها في الخانة واضغط صحّح. لو مش عارف، شوف الإجابة واسمعها وكررها.'
+            ? 'قول الجملة بصوت عالي الأول' + (srSupported() ? ' (دوس «قولها بصوتك» وهنقولك سمعنا إيه)' : '') + '، وبعدين اكتبها في الخانة واضغط صحّح. لو مش عارف، شوف الإجابة واسمعها وكررها.'
             : 'اكتب الإجابة في الخانة واضغط صحّح. لو غلطت هنوريك الإجابة الصح.';
         var out = '<div class="group"><h2>' + title + ' · يوم ' + day.n + '</h2>' +
             '<p class="panel-label">' + esc(day.title) + '</p>' +
@@ -1391,12 +1452,27 @@
             var k = rowKey(r);
             var cur = st[k] || {};
             var isAr2En = r.dir === 'ar2en';
+            var sr = (U.sr && U.sr.k === k) ? U.sr : null;
             var prompt = isAr2En ? (isSpeak ? 'قول له: ' : 'اكتب: ') + r.ar : r.en;
             var target = isAr2En ? r.en : r.ar;
             var h = '<div class="q-item' + (cur.ok ? ' done' : '') + '">' +
                 '<p class="q-prompt' + (isAr2En ? '' : ' ltr') + '">' + esc(prompt) + '</p>';
             if (!isAr2En) h += '<p class="pr">' + esc(r.pr) + '</p>' +
                 '<div class="bar"><button class="say" data-act="say" data-t="' + esc(r.en) + '">اسمعها</button></div>';
+            if (isSpeak && isAr2En && srSupported()) {
+                h += '<div class="bar"><button class="small mic' + (sr && sr.listening ? ' sel' : '') + '" data-act="mic" data-k="' + esc(k) + '" data-t="' + esc(r.en) + '">' +
+                    (sr && sr.listening ? 'بسمعك… اتكلم' : 'قولها بصوتك') + '</button></div>';
+            }
+            if (sr && !sr.listening) {
+                if (sr.err) h += '<p class="no-txt">' + esc(srErrText(sr.err)) + '</p>';
+                else if (sr.ok) h += '<p class="ok-txt">سمعتها صح: <span class="ltr">"' + esc(sr.heard) + '"</span></p>';
+                else {
+                    h += '<p class="no-txt">سمعت: <span class="ltr">"' + esc(sr.heard) + '"</span></p>';
+                    if (sr.miss && sr.miss.length) h += '<p class="hint">ركز على: <span class="ltr">' + esc(sr.miss.join(' · ')) + '</span></p>';
+                    h += '<p class="hint">اسمع الجملة وكررها تاني، وبعدين جرب الميكروفون تاني.</p>' +
+                        '<div class="bar"><button class="say" data-act="say" data-t="' + esc(r.en) + '">اسمعها</button></div>';
+                }
+            }
             h += '<div class="ans-row">' +
                 '<input class="ans" data-k="' + esc(k) + '" dir="' + (isAr2En ? 'ltr' : 'rtl') + '" ' +
                 'placeholder="' + (isAr2En ? 'اكتبها بالإنجليزي' : 'اكتب معناها بالعربي') + '" value="' + esc(cur.text || '') + '">' +
@@ -1788,6 +1864,10 @@
                 if (!S.done[stepKey(d0.n, stepNo)]) { S.done[stepKey(d0.n, stepNo)] = true; save('done'); }
             }
             rerender();
+            return;
+        }
+        if (act === 'mic') {
+            srListen(el.getAttribute('data-k'), el.getAttribute('data-t'));
             return;
         }
         if (act === 'said') {
