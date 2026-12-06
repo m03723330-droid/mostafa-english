@@ -260,3 +260,9 @@ button.mini { min-height: 30px; padding: 4px 10px; font-size: 12px; }
 .listen button.wrong { border-color: var(--red); color: var(--red); }
 .listen .lquiz[hidden], .listen .lmean[hidden] { display: none !important; }
 .listen .llines { min-height: 0; }
+
+/* القراية القصيرة */
+.rtext{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:14px 16px;line-height:1.85;font-size:1.05rem;margin:10px 0;color:#e8f6ff}
+.rar{color:#9fd8ef;line-height:1.9;margin:6px 0 2px;font-size:.98rem}
+#read-card .opt{text-align:left}
+#read-card .opts{display:flex;flex-direction:column;gap:8px}
