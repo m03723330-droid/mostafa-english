@@ -15,4 +15,3 @@ window.VIDEOS = {
   13: { id: 'Zm1KKcgQ7DM', title: 'Health Problems — Health Issues in English' },
   14: { id: 'ujsV6KxQpjA', title: 'Talking About the Weather in English — Listen & Repeat for Beginners' }
 };
-window.REVIEW_VIDEO = { id: 'G5dViczwTXo', title: 'Learn English in 90 minutes — The Best of 2017' };
