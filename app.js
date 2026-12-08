@@ -2117,8 +2117,13 @@
     });
 
     if ('serviceWorker' in navigator) {
+        /* لو فيه نسخة جديدة من السيرفس وركر، بنعمل ريلود مرة واحدة عشان يبقى على أحدث نسخة */
+        var hadSW = !!navigator.serviceWorker.controller;
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+            if (hadSW && !window.__swReloaded) { window.__swReloaded = 1; location.reload(); }
+        });
         window.addEventListener('load', function () {
-            navigator.serviceWorker.register('sw.js').catch(function () {});
+            navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {});
         });
     }
 
